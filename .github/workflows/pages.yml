@@ -19,7 +19,7 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.first.outputs.page_url || steps.second.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Get the game
@@ -36,10 +36,25 @@ jobs:
         uses: actions/configure-pages@v5
       - name: Leave out what only the app and the tests need
         run: rm -rf android tests
+      # GitHub sometimes needs a moment before it finds a page that was just packed, so there is a second try.
+      # Each attempt has its own name, because a re-run would otherwise find two packs and stop.
       - name: Pack it
         uses: actions/upload-pages-artifact@v3
         with:
+          name: page-${{ github.run_attempt }}
           path: '.'
       - name: Publish
-        id: deployment
+        id: first
+        continue-on-error: true
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: page-${{ github.run_attempt }}
+      - name: Wait a moment
+        if: steps.first.outcome == 'failure'
+        run: sleep 30
+      - name: Publish, second try
+        id: second
+        if: steps.first.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: page-${{ github.run_attempt }}
