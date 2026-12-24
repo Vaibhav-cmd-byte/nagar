@@ -406,7 +406,7 @@ function turn(b) {
     if (st === 2) { if (S.dem[0] > .1 && rnd() < .05 && S.feel(b) > 42) { W.bs[b] = 1; W.bq[b] = 0; W.bm[b] = 50; W.touch(W.bx[b], W.bz[b], 1); } else if (++W.bq[b] > 260) { S.gone(b); newAcc = 1; } return; }
     const P = S.parts(b); let s = 52; for (const p of P) { s += p.v; if (p.v < -4) note1(p.k, b, -p.v * W.bo[b]); } s = U.clamp(s, 0, 100);
     W.bm[b] += (s - W.bm[b]) * .16; const m = W.bm[b], dry = S.q(0, b) <= 0 || S.pw.sup <= 0, cap = Math.ceil(W.bc[b] * (dry && W.bl[b] < 3 ? .45 : 1)); let o = W.bo[b];
-    if (m > 33 && S.dem[0] > -.75 && o < cap) o = Math.min(cap, o + Math.ceil((cap - o) * .22)); else if (m < 27) o = Math.max(0, o - Math.ceil(o * .035));
+    if (m > 33 && S.dem[0] > -.75 && o < cap) o = Math.min(cap, o + Math.ceil((cap - o) * .22)); else if (m < 27 && W.bq[b] > 10) { const k = o * U.lerp(.004, .02, (27 - m) / 27); o = Math.max(0, o - Math.floor(k) - (rnd() < k % 1 ? 1 : 0)); }      // half a month of patience, then a few at a time
     W.bo[b] = o; W.bq[b] = m < 27 ? W.bq[b] + 1 : 0;
     if (W.bq[b] > 24 && o < cap * .25) { W.bs[b] = 2; W.bo[b] = 0; W.bq[b] = 0; W.touch(W.bx[b], W.bz[b], 1); S.left = (S.left || 0) + 1; return; }
     if (o > cap * .85 && m > 56 && S.dem[0] > .04 && rnd() < .035) S.upgrade(b, true);
