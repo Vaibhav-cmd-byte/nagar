@@ -6,6 +6,9 @@ const Phone = globalThis.NagarApp; if (!Phone) return;
 const G = globalThis.G, { UI, Store } = G, $ = id => document.getElementById(id), up = id => $(id) && !$(id).hidden;
 const REPO = 'Vaibhav-cmd-byte/nagar', App = G.App = {};
 
+/* Have every typeface ready before the first city opens, the rupee sign and Hindi letters too */
+if (document.fonts) for (const f of ['600 20px Khand', '700 20px Khand', '400 16px Hind', '500 16px Hind', '600 16px Hind']) document.fonts.load(f, 'A\u20b9\u0928').catch(() => { });
+
 /* The phone's own share sheet and gallery. A page inside an app does not get these by itself. */
 navigator.share = d => { Phone.share([d.text, d.url].filter(Boolean).join('\n')); return Promise.resolve(); };
 App.photo = blob => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(Phone.photo('nagar-' + Date.now() + '.jpg', r.result.slice(r.result.indexOf(',') + 1))); r.onerror = () => ok(false); r.readAsDataURL(blob); });
