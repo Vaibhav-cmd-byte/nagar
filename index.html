@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nagar</title>
+<meta name="claude:search" content="Nagar is an original 3D city-building game set in a miniature Kanpur on the Ganga. The player draws roads, zones homes, bazaars and mills, brings water and power, follows named residents through their day, clears traffic and cleans the river until dolphins return. Low-poly limewashed houses, shop boards, trains, monsoon, fog and festival nights. City simulator, town builder, management sim, works by touch on a phone.">
+<meta name="description" content="Build a living Kanpur: roads, bazaars, mills, metro and a river worth cleaning. Free 3D city builder for phone and computer.">
+<meta name="theme-color" content="#15409C">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nagar">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600&family=Khand:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="css/nagar.css">
+</head>
+<body>
+<canvas id="view" aria-label="Your city, seen from above" tabindex="0"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<section id="title">
+  <div class="board" role="heading" aria-level="1" aria-label="Nagar">
+    <span lang="hi">नगर</span><strong>NAGAR</strong><span lang="ur" dir="rtl">نگر</span>
+    <small>Kanpur &nbsp;·&nbsp; MSL 126 m</small>
+  </div>
+  <div id="starts"><p id="loading">Laying the tracks…</p></div>
+</section>
+
+<header id="hud" hidden>
+  <button id="plate" type="button" aria-label="City office: money, people and budget">
+    <span class="row"><b id="hMoney">₹0</b><i id="hNet"></i></span>
+    <span class="row small"><span id="hPop"></span><span id="hMood"></span><span id="hRiver"></span></span>
+    <span class="row date" id="hDate"></span>
+  </button>
+  <div id="tools-top">
+    <div id="speed" role="group" aria-label="Game speed"></div>
+    <button id="bMenu" type="button" class="round" aria-label="Menu"></button>
+  </div>
+  <button id="goal" type="button"></button>
+</header>
+
+<aside id="side" hidden>
+  <button id="bLayers" type="button" class="round" aria-label="Map views"></button>
+  <button id="bGroup" type="button" class="round" aria-label="Mohalla group messages"></button>
+  <button id="bNorth" type="button" class="round" aria-label="Turn the map north up"></button>
+</aside>
+
+<div id="legend" hidden></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<div id="follow" hidden></div>
+
+<footer id="dock" hidden>
+  <div id="shelf" hidden></div>
+  <nav id="cats" aria-label="Build"></nav>
+  <div id="bar" hidden></div>
+</footer>
+
+<section id="sheet" hidden aria-modal="false" role="dialog"><header><h2 id="shT"></h2><button id="shX" type="button" class="round flat" aria-label="Close"></button></header><div id="shB"></div></section>
+<section id="card" hidden role="dialog" aria-modal="true"></section>
+<section id="photo" hidden></section>
+
+<script src="js/util.js"></script>
+<script src="js/data.js"></script>
+<script src="js/world.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/mesh.js"></script>
+<script src="js/chunk.js"></script>
+<script src="js/shaders.js"></script>
+<script src="js/gl.js"></script>
+<script src="js/agents.js"></script>
+<script src="js/preset.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/input.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
