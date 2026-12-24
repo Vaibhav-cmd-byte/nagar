@@ -3,7 +3,7 @@
 (function () {
 const G = globalThis.G, { U, D, W, S, X, R, A, UI, Store, Input } = G, $ = id => document.getElementById(id), RATE = [0, 2, 4.4, 9], WALK = [0, 1, 1.7, 2.5];
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-let last = 0, acc = 0, time = 0, tUi = 0, tSlow = 0, tSave = 0, drew = 0;
+let touched = 0, last = 0, acc = 0, time = 0, tUi = 0, tSlow = 0, tSave = 0, drew = 0;
 
 G.applyOpt = () => { const o = Store.opt, touch = matchMedia('(pointer:coarse)').matches; R.q = o.q >= 0 ? o.q : G.autoQ !== undefined ? G.autoQ : touch ? 1 : 2; if (G.Snd) { G.Snd.vol.music = o.music; G.Snd.vol.world = o.world; G.Snd.mix(); } A.max = [120, 210, 300][R.q]; };
 G.hour = () => UI.shotH !== null && UI.shotH !== undefined ? UI.shotH : UI.lapsing ? UI.lapH || 9 : UI.onTitle ? G.tHour : Store.opt.day !== 'auto' ? +Store.opt.day : (S.t + acc * D.TICK) % 24;
@@ -18,7 +18,10 @@ function loop(now) {
   if (!UI.lapsing) A.step(dt, UI.paused ? 0 : WALK[UI.speed]); if (UI.onTitle) { if (!calm) R.cam.yaw += dt * .035; G.tHour = 16.2 + 1.1 * Math.sin(time * .05); } else if (!UI.lapsing) Input.step(dt);
   R.overK = U.clamp((R.overK || 0) + (UI.view ? dt : -dt) * 5, 0, 1); R.zoneK = U.clamp((R.zoneK || 0) + (R.zoneT ? dt : -dt) * 5, 0, 1); R.wetness = U.clamp((R.wetness || 0) + (S.rain > .2 ? dt * .06 : -dt * .02), 0, .6);
   G.render(); UI.placeLabels(); if (G.Snd) G.Snd.update();
-  tUi += dt; if (tUi > .3 && !UI.onTitle) { tUi = 0; UI.hud(); UI.notes(); UI.followBar(); if (UI.tool) Input.mark(); if (S.ev && !S.ev.shown && $('card').hidden && !UI.tool && !UI.lapsing && $('photo').hidden) { S.ev.shown = 1; UI.card(); } }
+  tUi += dt; if (tUi > .3 && !UI.onTitle) { tUi = 0; UI.hud(); UI.notes(); UI.followBar(); if (UI.tool) Input.mark(); if (S.ev && !S.ev.shown) {
+      /* A question waits its turn: not while building, not under a finger, and never decided before it was seen */
+      S.ev.until = Math.max(S.ev.until, S.t + 12); if ($('card').hidden && !UI.tool && !UI.lapsing && $('photo').hidden && now - touched > ($('sheet').hidden ? 900 : 8000)) { S.ev.shown = 1; UI.card(); }
+    } }
   tSlow += dt; if (tSlow > 1.1 && !UI.onTitle) { tSlow = 0; UI.refresh(); if (UI.view) { UI.paint(); UI.legend(UI.autoView && !UI.tool); } if (!$('shelf').hidden) refreshPrices(); }
   if (!UI.onTitle && !UI.paused) { tSave += dt; if (tSave > 45) { tSave = 0; Store.save('auto'); } }
   G.adapt(raw, dt, want);
@@ -59,6 +62,7 @@ const boot = data => {
   /* Safari zooms the whole page on a pinch unless told not to, and wakes audio only on touch end */
   for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => e.preventDefault(), { passive: false });
   document.addEventListener('touchend', () => { if (G.Snd && G.Snd.on) G.Snd.wake(); }, { passive: true });
+  for (const t of ['pointerdown', 'pointerup']) document.addEventListener(t, () => { touched = performance.now(); }, { passive: true, capture: true });
   A.models(); A.reset(); G.applyOpt(); Input.init($('view'));
   const saved = data && data.s && Store.check(data.s); if (saved) { UI.labels && G.begin(() => Store.apply(saved)); } else G.title();
   last = performance.now(); requestAnimationFrame(loop);

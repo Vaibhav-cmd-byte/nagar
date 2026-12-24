@@ -1,12 +1,13 @@
 'use strict';
 /* Nagar: the living part. Time, weather, people, work, roads, money, the river. */
 (function () {
-const G = globalThis.G, { U, D, W } = G, N = D.N, T = N * N, MB = W.MB, B = D.B, ID = D.T;
+const G = globalThis.G, { U, D, W } = G, N = D.N, T = N * N, TM = T - 1, T2 = T * 2, MB = W.MB, B = D.B, ID = D.T;
 const S = G.S = {};
 const f32 = () => new Float32Array(T);
-S.vc = f32(); S.load = f32(); S.air = f32(); S.val = f32(); S.fl = new Uint8Array(T); S.tc = new Uint8Array(T).fill(8);
-S.svD = D.SVC.map(() => new Uint16Array(T).fill(65535)); S.svS = D.SVC.map(() => new Uint16Array(T));
-S.busD = new Uint8Array(T).fill(255); S.metD = new Uint8Array(T).fill(255); S.metS = new Uint8Array(T); S.comp = new Uint16Array(T);
+/* vc, load, tc, comp and the service maps cover both road levels: node t is the ground, t + T the flyover or tunnel there */
+S.vc = new Float32Array(T2); S.load = new Float32Array(T2); S.air = f32(); S.val = f32(); S.fl = new Uint8Array(T); S.tc = new Uint8Array(T2).fill(8);
+S.svD = D.SVC.map(() => new Uint16Array(T2).fill(65535)); S.svS = D.SVC.map(() => new Uint16Array(T2));
+S.busD = new Uint8Array(T).fill(255); S.metD = new Uint8Array(T).fill(255); S.metS = new Uint8Array(T); S.comp = new Uint16Array(T2); S.scc = S.comp; S.main = 0;
 S.reach = new Float32Array(MB); S.cmt = new Float32Array(MB); S.od = []; S.hod = [];
 S.gen = new Uint16Array(MB);
 let rnd = U.rng(5), tickN = 0, cur = 0;
@@ -17,8 +18,10 @@ S.reset = opt => {
     mode: o.mode || 'fresh', name: o.name || 'Kanpur', t: 8, speed: 1, money: o.mode === 'free' ? 1e9 : 4000000, loan: 0, free: o.mode === 'free', tax: { R: 9, C: 9, I: 9 },
     pop: 0, workers: 0, employed: 0, jobs: 0, filled: 0, jobsC: 0, jobsI: 0, homeCap: 0, dem: [1, .6, .7], mood: 60, river: 62, riverT: 62, level: -.25, sev: .3, rain: 0, rainT: 0, rainLeft: 0, fog: 0, temp: 28, fest: null,
     cover: { water: 0, health: 0, school: 0, safety: 0, fire: 0, safai: 0 }, pw: { sup: 0, dem: 0, cut: 0 }, tour: 0, jam: 0, jamAt: -1, busR: 0, metR: 0, metroStn: 0, busCap: 0, aqi: 0,
-    done: { road: 0, zR: 0, zC: 0, zI: 0, follow: 0, junc: 0, ghat: 0, rob: 0, dolphin: 0 }, gi: 0, mods: [], hist: [], feed: [], notes: [], ev: null, evLast: -30, evSeen: {}, rank: 0, lastNet: 0, book: {}, lost: null, whistle: 0, cows: 0, unread: 0, left: 0, passes: 0, sew: null, eff: null, jamV: 0, anyStop: false, wetHomes: 0, best: 0, log: [], prob: {}, probB: {}, acc: 0, floodRev: 1, viewRev: 1, seed: o.seed || 1, won: 0
+    done: { road: 0, zR: 0, zC: 0, zI: 0, follow: 0, junc: 0, ghat: 0, rob: 0, dolphin: 0 }, gi: 0, mods: [], hist: [], feed: [], notes: [], ev: null, evLast: -30, evSeen: {}, rank: 0, lastNet: 0, book: {}, lost: null, whistle: 0, cows: 0, unread: 0, left: 0, passes: 0, sew: null, eff: null, jamV: 0, anyStop: false, wetHomes: 0, best: 0, log: [], prob: {}, probB: {}, acc: 0, floodRev: 1, viewRev: 1, seed: o.seed || 1, won: 0,
+    rules: new Array(48).fill(0), fund: { water: 1, health: 1, school: 1, safety: 1, fire: 1, safai: 1, transit: 1 }, ride: 0
   });
+  S.locP = new Float32Array(48);
   for (const a of [S.vc, S.load, S.air, S.val, S.fl, S.comp]) a.fill(0);
   S.tc.fill(8); S.svD.forEach(a => a.fill(65535)); S.svS.forEach(a => a.fill(0)); S.busD.fill(255); S.metD.fill(255);
   S.reach.fill(0); S.cmt.fill(0); S.od = []; S.hod = []; S.gen.fill(0);
@@ -35,28 +38,37 @@ S.note = (k, t, x, o) => { S.notes.push(Object.assign({ k, t, x }, o)); };
 /* Effects of decisions: mod(kind, amount, months, label) adds one, m(kind) reads the total */
 S.mod = (k, v, m, l) => { S.mods.push({ k, v, u: S.t + m * 24, l }); };
 S.m = k => { let s = 0; for (const m of S.mods) if (m.k === k) s += m.v; return s; };
+/* Mohalla rules: one bit per rule for every locality */
+const RB = {}; D.RULES.forEach((r, i) => { RB[r.k] = i; });
+S.rule = (t, k) => (S.rules[W.loc[t]] >> RB[k] & 1) === 1;
+S.ruleL = (l, k) => (S.rules[l] >> RB[k] & 1) === 1;
+S.setRule = (l, k, on) => { if (on) S.rules[l] |= 1 << RB[k]; else S.rules[l] &= ~(1 << RB[k]); if (on) S.done.rule = (S.done.rule || 0) + 1; costs(); };
+S.ruleCost = (l, k) => Math.round((D.RULES[RB[k]].c || 0) * (S.locP[l] || 0));
+const plotB = b => W.bz[b] * N + W.bx[b];
+const fundK = f => f === undefined ? 1 : f < 1 ? f : 1 + (f - 1) * .7;
 S.pay = (c) => { if (!S.free) S.money -= c; };
 S.can = c => S.free || S.money >= c || c <= 0;
 
 /* ---------- Spreading along roads ---------- */
-const dist = new Uint16Array(T), prev = new Int16Array(T), srcI = new Uint16Array(T), order = new Uint16Array(T);
+const dist = new Uint16Array(T2), prev = new Int16Array(T2), srcI = new Uint16Array(T2), order = new Uint16Array(T2);
 let nOrd = 0;
-const bh = new Int32Array(256), EN = T * 5, en = new Uint16Array(EN), ex = new Int32Array(EN);
+const bh = new Int32Array(256), EN = T2 * 3, en = new Uint16Array(EN), ex = new Int32Array(EN);
 const qT = new Int32Array(4096), qI = new Int32Array(4096), qK = new Float32Array(4096); let nq = 0;
 S.dist = dist; S.prev = prev;
-/* Cheapest time from the queued plots to everywhere, up to maxC. scale: per-source cost factor (or null). */
-function flood(maxC, scaled, stopAt) {
-  dist.fill(65535); bh.fill(-1); nOrd = 0; let ne = 0;
+/* Cheapest time from the queued nodes to everywhere, up to maxC. scaled: per-source cost factor. back: follow the roads backwards, so the answer is the time TO the queued nodes. */
+let upWas = true;
+function flood(maxC, scaled, stopAt, back, cost) {
+  W.net(); if (W.anyUp || upWas) dist.fill(65535); else dist.fill(65535, 0, T); upWas = W.anyUp; bh.fill(-1); nOrd = 0; let ne = 0;
   for (let i = 0; i < nq; i++) { const t = qT[i]; if (t < 0 || dist[t] === 0) continue; dist[t] = 0; prev[t] = -1; srcI[t] = i; en[ne] = t; ex[ne] = bh[0]; bh[0] = ne++; }
-  const M = W.rm, tc = S.tc, st = W.step;
+  const O = back ? W.BO : W.FO, L = back ? W.BL : W.FL, tc = cost || S.tc;
   for (let c = 0, idle = 0; c <= maxC && idle < 256; c++) {
     let e = bh[c & 255]; if (e < 0) { idle++; continue; } idle = 0; bh[c & 255] = -1;
     while (e >= 0) {
       const t = en[e]; e = ex[e]; if (dist[t] !== c) continue;
       order[nOrd++] = t; if (t === stopAt) return c;
-      const m = M[t], s = srcI[t];
-      for (let d = 0; d < 4; d++) if (m >> d & 1) {
-        const n = t + st[d]; let k = tc[n]; if (scaled) k = Math.max(1, Math.round(k * qK[s]));
+      const s = srcI[t];
+      for (let i = O[t], z = O[t + 1]; i < z; i++) {
+        const n = L[i]; let k = tc[n]; if (scaled) k = Math.max(1, Math.round(k * qK[s]));
         const v = c + k; if (v < dist[n] && ne < EN) { dist[n] = v; prev[n] = t; srcI[n] = s; en[ne] = n; const q = v & 255; ex[ne] = bh[q]; bh[q] = ne++; }
       }
     }
@@ -64,10 +76,10 @@ function flood(maxC, scaled, stopAt) {
   return -1;
 }
 const q0 = () => { nq = 0; }, qAdd = (t, i, k) => { if (nq < 4096) { qT[nq] = t; qI[nq] = i; qK[nq++] = k || 1; } };
-/* Plots along the quickest way between two road plots, for one vehicle */
-S.path = (a, b) => {
+/* Nodes along the quickest way from one road node to another, for one vehicle */
+S.path = (a, b, lorry) => {
   if (a < 0 || b < 0) return null; if (a === b) return [a];
-  q0(); qAdd(b, 0, 1); if (flood(60000, false, a) < 0) return null;
+  q0(); qAdd(b, 0, 1); if (flood(60000, false, a, true, lorry ? lorryC() : null) < 0) return null;
   const o = [a]; let t = a; while (t !== b && o.length < 700) { t = prev[t]; if (t < 0) return null; o.push(t); }
   return o;
 };
@@ -94,7 +106,7 @@ function env() {
   S.fest = D.FEST.find(f => f.m === m) || null;
   if (Math.abs(lev - lastLev) > .006 || lastWall !== W.rev.b) { lastLev = lev; lastWall = W.rev.b; spreadFlood(lev); }
 }
-const fq = new Int32Array(T);
+const fq = new Int32Array(T2);
 function spreadFlood(lev) {
   const f = S.fl, K = W.kind; let n = 0, any = 0; f.fill(0);
   if (lev > -.02) {
@@ -111,20 +123,23 @@ S.anyWet = () => { for (let b = 0; b < W.nb; b++) if (W.bt[b] === 1 && W.bwet[b]
 
 /* ---------- Road costs from traffic ---------- */
 function costs() {
-  const rm = 1 + S.m('road') - (S.cows || 0) * .004, wet = 1 - S.rain * .15 - S.fog * .12;
+  W.net(); const rm = 1 + S.m('road') - (S.cows || 0) * .004, wet = 1 - S.rain * .15 - S.fog * .12;
   let jl = 0, jw = 0, worst = 0, wa = -1;
-  for (let t = 0; t < T; t++) {
-    const c = W.road[t]; if (!c) { S.vc[t] = 0; continue; }
-    const R = D.ROAD[c], deg = W.deg(W.rm[t]); let cap = R.cap * rm * wet;
-    if (deg > 2) cap *= .72 * (W.junc[t] === 1 ? 1.3 : W.junc[t] === 2 ? 1.6 : 1);
-    if (W.rail[t] && !W.xing[t]) cap *= .42;
-    const v = S.load[t] / cap; S.vc[t] = v; jl += S.load[t]; jw += S.load[t] * Math.max(0, v - .85);
-    if (v > worst) { worst = v; wa = t; }
-    let k = R.cost * (1 + .8 * Math.min(7, v * v * v)); if (S.fl[t] && !W.kind[t]) k *= 5; if (W.rail[t] && !W.xing[t]) k += 14;
-    S.tc[t] = U.clamp(Math.round(k * .55 + S.tc[t] * .45), 1, 200);
+  for (let n = 0; n < T2; n++) {
+    const c = W.road[n]; if (!c) { S.vc[n] = 0; continue; }
+    const t = n & TM, up = n >= T, R = up ? D.FLYR[W.lev[t]] || D.FLYR[1] : D.ROAD[c], deg = W.deg(W.rm[n]); let cap = R.cap * rm * (up && W.lev[t] === 2 ? 1 : wet);
+    if (deg > 2) cap *= .72 * (up ? 1 : W.junc[t] === 1 ? 1.3 : W.junc[t] === 2 ? 1.6 : 1); else if (W.no[n] & 15) cap *= 1.35;
+    const rail = !up && W.rail[t] && !W.xing[t]; if (rail) cap *= .42; if (!up && W.ramp[t]) cap *= .62; if (S.rules[W.loc[t]] >> RB.lorry & 1) cap *= 1.15;
+    const v = S.load[n] / cap; S.vc[n] = v; jl += S.load[n]; jw += S.load[n] * Math.max(0, v - .85);
+    if (v > worst) { worst = v; wa = n; }
+    let k = R.cost * W.len[n] * (1 + .8 * Math.min(7, v * v * v)); if (!up && S.fl[t] && !W.kind[t]) k *= 5; if (rail) k += 14;
+    S.tc[n] = U.clamp(Math.round(k * .55 + S.tc[n] * .45), 1, 200);
   }
-  S.jam = jl ? jw / jl : 0; S.jamAt = worst > .95 ? wa : -1; S.jamV = worst;
+  S.jam = jl ? jw / jl : 0; S.jamAt = worst > .95 ? wa : -1; S.jamV = worst; lorryOld = true;
 }
+/* Lorries see the same roads, but localities that ban them look very slow */
+const lc = new Uint8Array(T2); let lorryOld = true;
+const lorryC = () => { if (!S.rules.some(r => r >> RB.lorry & 1)) return S.tc; if (lorryOld) { lorryOld = false; for (let n = 0; n < T2; n++) lc[n] = W.road[n] && S.rule(n & TM, 'lorry') ? Math.min(200, S.tc[n] + 45) : S.tc[n]; } return lc; };
 S.costs = costs;
 
 /* ---------- Networks: which roads are joined, bus and metro reach ---------- */
@@ -132,7 +147,9 @@ const revs = { cand: -1, comp: -1, met: -1 };
 function networks() {
   if (revs.comp !== W.rev.road) {
     revs.comp = W.rev.road; S.comp.fill(0); let c = 0;
-    for (let t = 0; t < T; t++) if (W.road[t] && !S.comp[t]) { c++; let n = 0; fq[n++] = t; S.comp[t] = c; for (let i = 0; i < n; i++) for (let d = 0; d < 4; d++) if (W.rm[fq[i]] >> d & 1) { const q = fq[i] + W.step[d]; if (!S.comp[q]) { S.comp[q] = c; fq[n++] = q; } } }
+    W.net(); const add = (O, L, a, n) => { for (let i = O[a]; i < O[a + 1]; i++) { const q = L[i]; if (!S.comp[q]) { S.comp[q] = c; fq[n++] = q; } } return n; };
+    for (let t = 0; t < T2; t++) if (W.road[t] && !S.comp[t]) { c++; let n = 0; fq[n++] = t; S.comp[t] = c; for (let i = 0; i < n; i++) { n = add(W.FO, W.FL, fq[i], n); n = add(W.BO, W.BL, fq[i], n); } }
+    strong();
     walkFrom(S.busD, t => W.stop[t] && W.road[t], 5); costs();
   }
   const key = W.rev.metro * 1000 + W.rev.road % 1000;
@@ -141,6 +158,15 @@ function networks() {
     for (let t = 0; t < T; t++) if (W.met[t] && !S.metS[t]) { c++; let n = 0, st = 0; fq[n++] = t; S.metS[t] = c; for (let i = 0; i < n; i++) { if (W.met[fq[i]] === 2) st++; for (let d = 0; d < 4; d++) if (W.mm[fq[i]] >> d & 1) { const q = fq[i] + W.step[d]; if (!S.metS[q]) { S.metS[q] = c; fq[n++] = q; } } } cnt[c] = st; S.metroStn = Math.max(S.metroStn, st); }
     walkFrom(S.metD, t => W.met[t] === 2 && cnt[S.metS[t]] > 1, 8, S.metS);
   }
+}
+/* With one-way roads, being joined is not enough: you must be able to come back. Same number = you can go both ways. */
+const sc = new Uint16Array(T2), seen2 = new Uint8Array(T2), it2 = new Int32Array(T2), st2 = new Int32Array(T2), od2 = new Int32Array(T2);
+function strong() {
+  if (!W.anyOne) { S.scc = S.comp; S.main = 0; return; }
+  const { FO, FL, BO, BL } = W; seen2.fill(0); sc.fill(0); let k = 0, c = 0, bn = 0;
+  for (let r = 0; r < T2; r++) if (W.road[r] && !seen2[r]) { let p = 0; st2[p++] = r; seen2[r] = 1; it2[r] = FO[r]; while (p) { const n = st2[p - 1]; if (it2[n] < FO[n + 1]) { const m = FL[it2[n]++]; if (!seen2[m]) { seen2[m] = 1; it2[m] = FO[m]; st2[p++] = m; } } else { od2[k++] = n; p--; } } }
+  while (k--) { const r = od2[k]; if (sc[r]) continue; c++; let n = 0; fq[n++] = r; sc[r] = c; for (let i = 0; i < n; i++) for (let e = BO[fq[i]]; e < BO[fq[i] + 1]; e++) { const m = BL[e]; if (!sc[m]) { sc[m] = c; fq[n++] = m; } } if (n > bn) { bn = n; S.main = c; } }
+  S.scc = sc;
 }
 function walkFrom(out, isSrc, max, carry) {
   out.fill(255); let n = 0; for (let t = 0; t < T; t++) if (isSrc(t)) { out[t] = 0; fq[n++] = t; }
@@ -159,8 +185,8 @@ function service(s) {
   flood(1000, true); DD.set(dist);
   for (let i = 0; i < nOrd; i++) SS[order[i]] = qI[srcI[order[i]]] + 1;
   const all = k === 'water', hot = all ? 1 + U.sat((S.temp - 32) / 40) : 1; let pop = 0, got = 0;
-  for (let b = 0; b < W.nb; b++) { const ty = W.bt[b], a = W.ba[b]; if (!ty || a < 0 || W.bs[b] !== 1 || DD[a] > 1000) continue; if (ty === 1) ratio[SS[a] - 1] += W.bo[b] * hot; else if (all) ratio[SS[a] - 1] += W.be[b] * (ty === 3 ? 1.2 : .3); }
-  for (const b of svcB[s]) { const d = B[W.bt[b]]; let c = d.cap; if (d.near === 'river') c *= U.clamp(S.river / 55, .3, 1); if (!W.bon[b]) c *= .5; ratio[b] /= c; W.bg[b] = ratio[b]; }
+  for (let b = 0; b < W.nb; b++) { const ty = W.bt[b], a = W.ba[b]; if (!ty || a < 0 || W.bs[b] !== 1 || DD[a] > 1000) continue; if (ty === 1) ratio[SS[a] - 1] += W.bo[b] * hot * (all ? (S.rule(plotB(b), 'rain') ? .7 : 1) : k === 'safai' && S.rule(plotB(b), 'bins') ? .65 : 1); else if (all) ratio[SS[a] - 1] += W.be[b] * (ty === 3 ? 1.2 : .3); }
+  for (const b of svcB[s]) { const d = B[W.bt[b]]; let c = d.cap; if (d.near === 'river') c *= U.clamp(S.river / 55, .3, 1); if (!W.bon[b]) c *= .5; c *= Math.max(.2, fundK(S.fund[k])); ratio[b] /= c; W.bg[b] = ratio[b]; }
   for (let b = 0; b < W.nb; b++) if (W.bt[b] === 1 && W.bs[b] === 1) { pop += W.bo[b]; got += W.bo[b] * S.q(s, b); }
   S.cover[k] = pop ? got / pop : 0;
 }
@@ -174,7 +200,7 @@ S.q = (s, b) => {
 
 /* ---------- Power, with block-wise cuts when short ---------- */
 const feedD = new Float32Array(256);
-S.need = b => { const ty = W.bt[b]; if (ty === 1) return W.bo[b] * .0007; if (ty === 2) return W.be[b] * .0016 + .001; if (ty === 3) return W.be[b] * .0026 + .001; const d = B[ty]; return d.mw ? 0 : .004 + (d.jobs || 0) * .0016; };
+S.need = b => { const ty = W.bt[b], sun = ty < 4 && S.rule(plotB(b), 'sun') ? .65 : 1; if (ty === 1) return W.bo[b] * .0007 * sun; if (ty === 2) return (W.be[b] * .0016 + .001) * sun; if (ty === 3) return (W.be[b] * .0026 + .001) * sun; const d = B[ty]; return d.mw ? 0 : .004 + (d.jobs || 0) * .0016; };
 function power() {
   const sup = {}, dem = {}, hot = (1 + U.sat((S.temp - 30) / 14) * .3) * (1 + S.m('power')), dim = 1 - S.fog * .4 - S.rain * .4;
   for (let b = 0; b < W.nb; b++) { const ty = W.bt[b], a = W.ba[b]; if (!ty) continue; if (a < 0 || W.bs[b] !== 1) { W.bon[b] = 0; continue; } const c = S.comp[a], d = B[ty]; if (d.mw) { if (works(b)) sup[c] = (sup[c] || 0) + d.mw * (d.k === 'solar' ? dim : 1); W.bon[b] = 1; } else dem[c] = (dem[c] || 0) + S.need(b) * hot; }
@@ -196,16 +222,16 @@ function power() {
 const prot = b => { const k = B[W.bt[b]].svc; return k === 'health' || k === 'water'; };
 
 /* ---------- Work, shopping and the trips they make ---------- */
-let cp = null;
-const flow = new Float32Array(T), left = new Int32Array(MB), eNew = new Uint16Array(MB), rNew = new Float32Array(MB), tSum = new Float32Array(MB);
+let cp = null, passN = 0;
+const flow = new Float32Array(T2), left = new Int32Array(MB), eNew = new Uint16Array(MB), rNew = new Float32Array(MB), tSum = new Float32Array(MB);
 S.workers1 = b => Math.round(W.bo[b] * .42);
 /* How this many people make a trip. Returns road space used, and counts bus and metro riders. */
 function split(a, w, d, n) {
   if (d < 34) return n * .03;
   let car = n;
-  if (cp.met && S.metD[a] !== 255 && S.metD[w] !== 255 && S.metS[a] === S.metS[w]) { const m = car * .55; cp.metR += m; car -= m; }
-  if (cp.bus > 0 && S.busD[a] !== 255 && S.busD[w] !== 255) { const m = car * .42 * cp.bus; cp.busR += m; car -= m * .93; }
-  return car * .46;
+  if (cp.met && S.metD[a] !== 255 && S.metD[w] !== 255 && S.metS[a] === S.metS[w]) { const m = car * (S.ride ? .68 : .55); cp.metR += m; car -= m; }
+  if (cp.bus > 0 && S.busD[a] !== 255 && S.busD[w] !== 255) { const m = car * (S.ride ? .56 : .42) * cp.bus; cp.busR += m; car -= m * .93; }
+  return car * .46 * (S.rule(a, 'car') ? .67 : 1);
 }
 S.modeOf = (a, w, d, r) => {
   if (d < 34) return 'walk';
@@ -218,13 +244,13 @@ function startPass() {
   for (let b = 0; b < W.nb; b++) { left[b] = 0; eNew[b] = 0; rNew[b] = 0; tSum[b] = 0; if (!W.bt[b] || W.bs[b] !== 1) continue; if (W.bt[b] === 1) left[b] = S.workers1(b); else if (W.bc[b] > 0 && W.ba[b] >= 0) list.push(b); }
   for (const w of list) { const o = S.od[w]; if (!o) continue; for (let i = 0; i < o.length; i += 3) { const h = o[i]; if (W.bt[h] !== 1 || W.bs[h] !== 1 || S.gen[h] !== o[i + 2] || W.ba[h] < 0) { o[i + 1] = 0; continue; } o[i + 1] = Math.min(o[i + 1], left[h]); left[h] -= o[i + 1]; res += o[i + 1]; } }
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)), q = list[i]; list[i] = list[j]; list[j] = q; }
-  cp = { list, i: 0, load: new Float32Array(T), hod: [], metR: 0, busR: 0, met: S.metroStn > 1, bus: S.busQ || 0 };
+  cp = { list, i: 0, turn: ++passN, load: new Float32Array(T2), hod: [], metR: 0, busR: 0, met: S.metroStn > 1, bus: S.busQ || 0 };
 }
 S.busQ = 0;
 function passStep() {
   const w = cp.list[cp.i++], a = W.ba[w], ty = W.bt[w];
   if (W.bs[w] !== 1 || a < 0 || !W.bt[w]) return;
-  q0(); qAdd(a, 0, 1); flood(760, false);
+  q0(); qAdd(a, 0, 1); flood(760, false, undefined, !W.anyOne || (w + cp.turn & 1) === 1); const my = S.scc[a];      // half the city is on its way to work, half on its way home
   const cap = Math.floor(W.bc[w] * (W.bwet[w] ? 0 : 1) * (ty === 3 ? U.clamp(1 + S.m('ind'), .5, 1.2) : 1)), old = S.od[w] || [], od = []; let fill = 0;
   const give = (h, n, d) => {
     od.push(h, n, S.gen[h]); fill += n; eNew[h] += n; tSum[h] += n * d;
@@ -233,13 +259,14 @@ function passStep() {
   };
   for (let i = 0; i < old.length; i += 3) {
     let n = old[i + 1]; const h = old[i]; if (!n) continue; if (!W.bt[h] || S.gen[h] !== old[i + 2] || W.ba[h] < 0) continue;
-    const d = dist[W.ba[h]]; if (d > 60000) { left[h] += n; continue; }
+    const d = dist[W.ba[h]]; if (d > 60000 || S.scc[W.ba[h]] !== my) { left[h] += n; continue; }
     if (d > 440) { const q = Math.ceil(n * .12); n -= q; left[h] += q; }
     const k = Math.min(n, cap - fill); if (k < n) left[h] += n - k; if (k > 0) give(h, k, d);
   }
   let need = cap - fill; const shop = ty === 2 || W.bt[w] === ID.gol || W.bt[w] === ID.chaat; let cust = 0;
   if (need > 0 || shop) for (let i = 0; i < nOrd; i++) {
     const t = order[i], d = dist[t]; if (need <= 0 && (!shop || d > 260)) break;
+    if (t >= T || S.scc[t] !== my) continue;
     for (let h = W.accHead[t]; h >= 0; h = W.accNext[h]) {
       if (W.bt[h] !== 1 || W.bs[h] !== 1) continue;
       if (need > 0 && left[h] > 0) { const n = Math.min(need, left[h], 2 + Math.ceil(cap * .3)); left[h] -= n; need -= n; give(h, n, d); }
@@ -254,9 +281,9 @@ function endPass() {
   q0(); const map = W.map;                                   // lorries: mills to the station and the highway ends
   for (const L of map.road) for (const e of [L[0], L[L.length - 1]]) { const t = e[1] * N + e[0]; if (W.road[t]) qAdd(t, 0, 1); }
   for (let b = 0; b < W.nb; b++) if (W.bt[b] === ID.station && W.ba[b] >= 0) qAdd(W.ba[b], 0, 1);
-  if (nq) { flood(4000, false); for (let b = 0; b < W.nb; b++) { const a = W.ba[b]; if (W.bs[b] === 1 && a >= 0 && dist[a] < 60000) { if (W.bt[b] === 3) flow[a] += W.be[b] * .16; else if (W.bt[b] === 1) flow[a] += W.bo[b] * .02; } } for (let k = nOrd - 1; k >= 0; k--) { const t = order[k], f = flow[t]; if (f) { cp.load[t] += f; const p = prev[t]; if (p >= 0) flow[p] += f; flow[t] = 0; } } }
+  if (nq) { flood(4000, false, undefined, true, lorryC()); for (let b = 0; b < W.nb; b++) { const a = W.ba[b]; if (W.bs[b] === 1 && a >= 0 && dist[a] < 60000) { if (W.bt[b] === 3) flow[a] += W.be[b] * .16; else if (W.bt[b] === 1) flow[a] += W.bo[b] * .02; } } for (let k = nOrd - 1; k >= 0; k--) { const t = order[k], f = flow[t]; if (f) { cp.load[t] += f; const p = prev[t]; if (p >= 0) flow[p] += f; flow[t] = 0; } } }
   const thru = [0, 0, 0, 26]; let emp = 0;
-  for (let t = 0; t < T; t++) S.load[t] = W.road[t] ? S.load[t] * .5 + (cp.load[t] + thru[W.road[t]] * .5) * .5 : 0;
+  for (let n = 0; n < T2; n++) S.load[n] = W.road[n] ? S.load[n] * .5 + (cp.load[n] + thru[W.road[n]] * (n < T && W.lev[n] === 1 ? .15 : n < T && S.rule(n, 'lorry') ? .1 : .5)) * .5 : 0;
   for (let b = 0; b < W.nb; b++) if (W.bt[b] === 1) { W.be[b] = eNew[b]; emp += eNew[b]; S.cmt[b] = eNew[b] ? tSum[b] / eNew[b] / 8 : 0; S.reach[b] = rNew[b]; }
   S.hod = cp.hod; S.employed = emp; S.metR = cp.metR; S.busR = cp.busR; S.busQ = S.busCap > 0 ? U.clamp(S.busCap / Math.max(60, cp.busR || 60), .15, 1) : 0;
   cp = null; costs(); S.viewRev++; S.passes = (S.passes || 0) + 1;
@@ -268,6 +295,18 @@ S.work = ms => {
 };
 S.fullPass = n => { for (let i = 0; i < n; i++) { if (!cp) startPass(); while (cp) { if (cp.i < cp.list.length) passStep(); else endPass(); } } };
 
+/* Who uses a road: every daily trip whose quickest way runs over node n */
+S.users = n => {
+  if (!W.road[n]) return null; const out = { n, trips: 0, from: {}, to: {}, homes: new Map(), works: new Map(), flow: new Float32Array(T2), max: 0 };
+  const go = back => { q0(); qAdd(n, 0, 1); flood(900, false, undefined, back); return { d: dist.slice(), p: prev.slice(), o: order.slice(0, nOrd), f: new Float32Array(T2) }; };
+  const I = go(true), O = go(false), tc = S.tc, ok = (a, w, d) => I.d[a] < 60000 && O.d[w] < 60000 && I.d[a] + O.d[w] - (a === n ? 0 : 0) - tc[w] + tc[n] <= d + 3 + d * .04;
+  for (let h = 0; h < W.nb; h++) { const L = S.hod[h]; if (!L || W.bt[h] !== 1) continue; const a = W.ba[h]; if (a < 0) continue; for (let i = 0; i < L.length; i += 3) { const w = L[i], c = L[i + 1], b = W.ba[w]; if (!W.bt[w] || b < 0) continue; let k = 0; if (ok(a, b, L[i + 2])) { k++; I.f[a] += c; O.f[b] += c; } if (ok(b, a, L[i + 2] - tc[a] + tc[b])) { k++; I.f[b] += c; O.f[a] += c; } if (!k) continue; out.trips += c * k; out.homes.set(h, (out.homes.get(h) || 0) + c); out.works.set(w, (out.works.get(w) || 0) + c); const x = W.addr(plotB(h)), y = W.addr(plotB(w)); out.from[x] = (out.from[x] || 0) + c; out.to[y] = (out.to[y] || 0) + c; } }
+  for (const Q of [I, O]) for (let i = Q.o.length - 1; i >= 0; i--) { const t = Q.o[i], f = Q.f[t]; if (!f) continue; out.flow[t] += f; const p = Q.p[t]; if (p >= 0) Q.f[p] += f; }
+  for (let t = 0; t < T2; t++) if (t !== n && out.flow[t] > out.max) out.max = out.flow[t];
+  out.other = U.sat(1 - out.trips * .23 / Math.max(1, S.load[n]));
+  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]); out.from = top(out.from); out.to = top(out.to); return out;
+};
+
 /* ---------- Air and land value ---------- */
 const tmp = f32(), emi = f32();
 function blur(a, r) {
@@ -278,15 +317,15 @@ function blur(a, r) {
 function airAndValue() {
   emi.fill(0); const tech = S.count('inst') ? .65 : 1, win = S.seasonal([1.5, 1.2, 1, 1, 1, .9, .55, .5, .6, 1, 1.35, 1.5]) * (1 + S.m('air')) * (S.fest && S.fest.k === 'diwali' ? 1.2 : 1);
   for (let b = 0; b < W.nb; b++) { const ty = W.bt[b]; if (!ty || W.bs[b] !== 1) continue; const t = (W.bz[b] + (W.bh[b] >> 1)) * N + W.bx[b] + (W.bw[b] >> 1); if (ty === 3) emi[t] += [0, 14, 24, 80, 30][W.bl[b]] * tech * (.3 + .7 * W.be[b] / Math.max(1, W.bc[b])); else if (B[ty].pol) emi[t] += B[ty].pol * 16; }
-  for (let t = 0; t < T; t++) { if (W.road[t]) emi[t] += S.load[t] * .018; if (W.tree[t]) emi[t] -= W.tree[t] * .7; }
+  for (let t = 0; t < T; t++) { if (W.road[t]) emi[t] += S.load[t] * .018; if (W.lev[t] === 1) emi[t] += S.load[t + T] * .018; if (emi[t] > 0 && W.road[t] && S.rule(t, 'lorry')) emi[t] *= .7; if (W.tree[t]) emi[t] -= W.tree[t] * .7; }
   for (let b = 0; b < W.nb; b++) { const d = B[W.bt[b]]; if (d && d.cat === 'places') { const c = d.clean || (d.val ? d.val[0] * .4 : 0); if (c) emi[W.bz[b] * N + W.bx[b]] -= c * 2; } }
   blur(emi, 2); blur(emi, 4); blur(emi, 3); let p = 0, a = 0;
-  for (let t = 0; t < T; t++) S.air[t] += (U.clamp(emi[t] * win * 5.5, 0, 100) - S.air[t]) * .3;
+  for (let t = 0; t < T; t++) S.air[t] += (U.clamp(emi[t] * win * 5.5 * (S.rule(t, 'green') ? .75 : 1), 0, 100) - S.air[t]) * .3;
   const V = S.val, SD = W.SD, N1 = N + 1, rv = (S.river - 42) * .3;
   for (let t = 0; t < T; t++) {
     const x = t % N, z = t / N | 0, sd = SD[z * N1 + x]; let v = 24;
     if (sd < 9 && sd > 0) v += rv * (1 - sd / 9);
-    if (S.metD[t] < 9) v += 14 - S.metD[t]; if (S.busD[t] < 6) v += 3; v -= S.air[t] * .35; if (W.tree[t]) v += 2;
+    if (S.metD[t] < 9) v += 14 - S.metD[t]; if (S.busD[t] < 6) v += 3; v -= S.air[t] * .35; if (W.tree[t]) v += 2; const ru = S.rules[W.loc[t]]; if (ru) { if (ru >> RB.low & 1) v += 5; if (ru >> RB.green & 1) v += 3; } if (W.lev[t] === 1) v -= 6;
     tmp2[t] = v;
   }
   for (let b = 0; b < W.nb; b++) { const d = B[W.bt[b]]; if (d && d.val && W.bs[b] === 1) spread(W.bx[b] + W.bw[b] / 2, W.bz[b] + W.bh[b] / 2, d.val[0] * (d.com ? 1 : 1), d.val[1]); }
@@ -333,6 +372,9 @@ S.parts = b => {
   const sd = W.SD[W.bz[b] * (N + 1) + W.bx[b]]; if (sd < 9 && (S.river < 32 || S.river > 62)) part(o, 'river', S.river < 32 ? -9 : 6, S.river < 32 ? 'The river smells here' : 'Clean river next door', S.river < 32 ? 'etp' : null);
   if (S.tax.R !== 9) part(o, 'tax', (9 - S.tax.R) * 2.4, 'Home tax at ' + S.tax.R + '%', S.tax.R > 9 ? 'tax' : null);
   if (S.fest) part(o, 'fest', 3, S.fest.n);
+  if (W.anyOne && a >= 0 && S.scc[a] !== S.main) part(o, 'jam', -16, 'One-way roads trap this street. Make one of them two-way', 'traffic');
+  const ru = S.rules[W.loc[t]]; if (ru) { if (ru >> RB.night & 1) part(o, 'rule', -3, 'Night bazaar: hard to sleep'); if (ru >> RB.lorry & 1) part(o, 'rule', 3, 'No lorries outside the door'); if (ru >> RB.car & 1) { const tr = S.busQ > 0 && S.busD[a] !== 255 || S.metroStn > 1 && S.metD[a] !== 255; part(o, 'rule', tr ? -.6 : -3.5, tr ? 'Odd-even cars, but the bus or metro is close' : 'Odd-even cars, and no bus or metro nearby', tr ? null : 'stop'); } }
+  if (S.ride && a >= 0 && (S.busQ > 0 && S.busD[a] !== 255 || S.metroStn > 1 && S.metD[a] !== 255)) part(o, 'rule', 3, 'Buses and metro are free');
   const md = S.m('mood'); if (md) part(o, 'mods', U.clamp(md, -14, 14), S.mods.filter(m => m.k === 'mood').map(m => m.l).slice(0, 3).join(', '));
   const k = U.lerp(.5, 1, U.smooth(250, 1400, S.best)); if (k < 1) for (const q of o) if (q.v < 0) q.v *= k;      // a young town is forgiven more
   return o;
@@ -350,6 +392,7 @@ S.empty = z => cand[z].length;
 function demand() {
   let p = 0, hc = 0, jc = 0, ji = 0, js = 0, m = 0, fill = 0;
   for (let b = 0; b < W.nb; b++) { const ty = W.bt[b]; if (!ty) continue; if (ty === 1) { p += W.bo[b]; m += W.bo[b] * W.bm[b]; if (W.bs[b] < 2) hc += W.bc[b]; } else if (W.bs[b] < 2) { if (ty === 2) jc += W.bc[b]; else if (ty === 3) ji += W.bc[b]; else js += W.bc[b]; fill += W.be[b]; } }
+  S.locP.fill(0); for (let b = 0; b < W.nb; b++) if (W.bt[b] === 1) S.locP[W.loc[plotB(b)]] += W.bo[b];
   S.pop = p; S.best = Math.max(S.best, p); S.homeCap = hc; S.workers = Math.round(p * .42); S.jobsC = jc; S.jobsI = ji; S.jobs = jc + ji + js; S.filled = fill; S.mood = p ? m / p : S.mood + (60 - S.mood) * .05;
   const w = S.workers, slack = hc ? U.sat((hc - p) / hc) : 0, tx = k => (9 - S.tax[k]) * .05;
   S.dem[0] = U.clamp((S.jobs * 1.06 + 28 - w - (hc - p) * .3) / (w * .14 + 24) + (S.mood - 58) * .012 - slack * .9 + tx('R'), -1, 1);
@@ -371,12 +414,12 @@ function grow() {
   }
 }
 let newAcc = 0;
-S.maxLvl = b => { const a = W.ba[b]; return a < 0 ? 1 : [1, 2, 3, 4][W.road[a]]; };
+S.maxLvl = b => { const a = W.ba[b], m = a < 0 ? 1 : [1, 2, 3, 4][W.road[a]]; return m > 2 && S.rule(plotB(b), 'low') ? 2 : m; };
 /* Why a building is not growing taller. Also performs the upgrade when go is true. */
 S.upgrade = (b, go) => {
   const ty = W.bt[b], l = W.bl[b], mx = S.maxLvl(b), t = W.bz[b] * N + W.bx[b];
   if (l >= 4) return 'As tall as it gets';
-  if (l >= mx) return mx === 2 ? 'A wider road would let it grow' : mx === 3 ? 'Towers need a main road' : 'Needs a road';
+  if (l >= mx) return S.rule(t, 'low') && mx === 2 ? 'The mohalla keeps buildings low' : mx === 2 ? 'A wider road would let it grow' : mx === 3 ? 'Towers need a main road' : 'Needs a road';
   if (l >= 2 && S.val[t] < (l === 2 ? 30 : 44)) return 'Needs a nicer locality: parks, places, clean air';
   if (l === 1 || l === 3) { if (go) { W.bl[b] = l + 1; W.bs[b] = 0; W.bp[b] = .05; W.bc[b] = D.CAP[ty][l + 1]; W.touch(W.bx[b], W.bz[b], 2); S.logB(b); } return ''; }
   const x = W.bx[b], z = W.bz[b];
@@ -403,7 +446,7 @@ function turn(b) {
   }
   if (st === 3) return burn(b);
   if (st === 4) { if (++W.bq[b] > 20) { if (ty < 4) S.gone(b); else W.delB(b); newAcc = 1; } return; }
-  if (st === 1 && rnd() < 1.6e-5 * (ty === 3 ? 2.5 : 1) * (S.temp > 35 ? 2 : 1) * (S.fest && S.fest.k === 'diwali' ? 1.7 : 1) * (S.pop > 400 ? 1 : 0)) { W.bs[b] = 3; W.bq[b] = 0; S.gone0(b); const f = S.q(4, b); S.note('fire', 'Fire in ' + W.addr(W.bz[b] * N + W.bx[b]), f > 0 ? 'An engine is on the way' : 'No fire station can reach it', { b }); if (S.onFire) S.onFire(b); return; }
+  if (st === 1 && rnd() < 1.6e-5 * (ty === 3 ? 2.5 : 1) * (S.temp > 35 ? 2 : 1) * (S.fest && S.fest.k === 'diwali' ? 1.7 : 1) * (S.pop > 400 ? 1 : 0) * (S.rule(plotB(b), 'alarm') ? .25 : 1)) { W.bs[b] = 3; W.bq[b] = 0; S.gone0(b); const f = S.q(4, b); S.note('fire', 'Fire in ' + W.addr(W.bz[b] * N + W.bx[b]), f > 0 ? 'An engine is on the way' : 'No fire station can reach it', { b }); if (S.onFire) S.onFire(b); return; }
   if (ty === 1) {
     if (st === 2) { if (S.dem[0] > .1 && rnd() < .05 && S.feel(b) > 42) { W.bs[b] = 1; W.bq[b] = 0; W.bm[b] = 50; W.touch(W.bx[b], W.bz[b], 1); } else if (++W.bq[b] > 260) { S.gone(b); newAcc = 1; } return; }
     const P = S.parts(b); let s = 52; for (const p of P) { s += p.v; if (p.v < -4) note1(p.k, b, -p.v * W.bo[b]); } s = U.clamp(s, 0, 100);
@@ -433,23 +476,23 @@ function burn(b) {
 /* ---------- Money ---------- */
 const LVT = [0, 1, 1.06, 1.16, 1.28];
 function ledger() {
-  const k = S.book = { homes: 0, shops: 0, mills: 0, visitors: 0, tickets: 0, supply: 0, care: 0, transit: 0, places: 0, roads: 0, loan: 0, office: 0 };
+  const k = S.book = { homes: 0, shops: 0, mills: 0, visitors: 0, tickets: 0, supply: 0, care: 0, transit: 0, places: 0, roads: 0, loan: 0, office: 0, rules: 0 };
   const tr = (S.fest ? S.fest.trade : 1) * (1 + S.m('trade')); let tour = 0, bus = 0, sew = 0, eff = 0, ind = 0;
   const chaat = [];
   for (let b = 0; b < W.nb; b++) { const d = B[W.bt[b]]; if (d && d.trade && W.bs[b] === 1) chaat.push([W.bx[b], W.bz[b], d.trade]); }
   for (let b = 0; b < W.nb; b++) {
     const ty = W.bt[b]; if (!ty) continue; const on = W.bs[b] === 1, d = B[ty];
     if (ty === 1) { if (on || W.bo[b]) k.homes += W.bo[b] * 78 * LVT[W.bl[b]]; }
-    else if (ty === 2) { if (on) { let q = tr; for (const c of chaat) if (Math.abs(c[0] - W.bx[b]) < 8 && Math.abs(c[1] - W.bz[b]) < 8) { q *= c[2]; break; } k.shops += W.be[b] * 250 * U.clamp(W.bg[b] / (W.bc[b] * 3.2), .15, 1.3) * q * (W.bon[b] ? 1 : .6) * LVT[W.bl[b]]; } }
-    else if (ty === 3) { if (on) { const e = W.be[b] * (W.bl[b] === 4 ? .5 : 1); ind += e; k.mills += W.be[b] * 270 * (W.bon[b] ? 1 : .45) * (W.bwet[b] ? 0 : 1) * LVT[W.bl[b]]; } }
-    else { if (d.cat) k[d.cat] += d.up; if (on) { if (d.tour) tour += d.tour; if (d.bus) bus += d.bus; if (d.treatS) sew += d.treatS * (W.bon[b] && !W.bwet[b] ? 1 : .3); if (d.treatI) eff += d.treatI * (W.bon[b] && !W.bwet[b] ? 1 : .3); } }
+    else if (ty === 2) { if (on) { let q = tr; for (const c of chaat) if (Math.abs(c[0] - W.bx[b]) < 8 && Math.abs(c[1] - W.bz[b]) < 8) { q *= c[2]; break; } k.shops += W.be[b] * 250 * U.clamp(W.bg[b] / (W.bc[b] * 3.2), .15, 1.3) * q * (S.rule(plotB(b), 'night') ? 1.25 : 1) * (W.bon[b] ? 1 : .6) * LVT[W.bl[b]]; } }
+    else if (ty === 3) { if (on) { const e = W.be[b] * (W.bl[b] === 4 ? .5 : 1); ind += e; k.mills += W.be[b] * 270 * (W.bon[b] ? 1 : .45) * (W.bwet[b] ? 0 : 1) * LVT[W.bl[b]] * (S.rule(plotB(b), 'lorry') ? .85 : 1); } }
+    else { if (d.cat) k[d.cat] += d.up * (d.svc ? S.fund[d.svc] : d.bus ? S.fund.transit : 1); if (on) { if (d.tour) tour += d.tour; if (d.bus) bus += d.bus * fundK(S.fund.transit); if (d.treatS) sew += d.treatS * (W.bon[b] && !W.bwet[b] ? 1 : .3); if (d.treatI) eff += d.treatI * (W.bon[b] && !W.bwet[b] ? 1 : .3); } }
   }
   let gau = 0; for (let b = 0; b < W.nb; b++) if (W.bt[b] === ID.gau && W.bs[b] === 1) gau += B[ID.gau].cows; S.cows = S.pop < 60 ? 0 : Math.max(0, Math.round(U.clamp(1 + S.pop / 420, 0, 24) + S.m('cows') - gau));
-  let gh = 0; for (let t = 0; t < T; t++) { if (W.road[t]) k.roads += [0, 40, 90, 220][W.road[t]] * (W.wet(t) ? 4 : 1); if (W.stop[t]) k.transit += 1000; if (W.met[t]) k.transit += W.met[t] === 2 ? 9000 : 700; if (W.wall[t] === 2) { gh++; k.places += 300; } if (W.wall[t] === 1) k.supply += 150; }
+  let gh = 0; for (let t = 0; t < T; t++) { if (W.road[t]) k.roads += [0, 40, 90, 220][W.road[t]] * (W.wet(t) ? 4 : 1); if (W.lev[t]) k.roads += W.lev[t] === 1 ? 600 : 900; if (W.stop[t]) k.transit += 1000; if (W.met[t]) k.transit += W.met[t] === 2 ? 9000 : 700; if (W.wall[t] === 2) { gh++; k.places += 300; } if (W.wall[t] === 1) k.supply += 150; }
   k.roads = Math.max(0, k.roads - (W.hwy || 0));      // the state pays for the old highway
   S.tour = tour * U.lerp(.5, 1.25, S.river / 100) + gh * 5 * (S.river / 60) + (S.done.dolphin ? 300 : 0); if (S.fest) S.tour *= 1.25; if (S.pop < 100) S.tour = 0;
-  S.busCap = S.anyStop ? bus : 0; k.homes *= S.tax.R / 9; k.shops *= S.tax.C / 9; k.mills *= S.tax.I / 9; k.visitors = S.tour * 95; k.tickets = S.busR * 70 + S.metR * 260; k.loan = S.loan * .008; k.office = S.pop * 15 + .5 * Math.pow(S.pop, 1.42);
-  k.inc = k.homes + k.shops + k.mills + k.visitors + k.tickets; k.exp = k.supply + k.care + k.transit + k.places + k.roads + k.loan + k.office; k.net = k.inc - k.exp;
+  S.busCap = S.anyStop ? bus : 0; k.homes *= S.tax.R / 9; k.shops *= S.tax.C / 9; k.mills *= S.tax.I / 9; k.visitors = S.tour * 95; k.tickets = S.ride ? 0 : S.busR * 70 + S.metR * 260; for (let l = 0; l < W.locN.length; l++) if (S.rules[l]) for (const r of D.RULES) if (r.c && S.ruleL(l, r.k)) k.rules += r.c * S.locP[l]; k.loan = S.loan * .008; k.office = S.pop * 15 + .5 * Math.pow(S.pop, 1.42);
+  k.inc = k.homes + k.shops + k.mills + k.visitors + k.tickets; k.exp = k.supply + k.care + k.transit + k.places + k.roads + k.loan + k.office + k.rules; k.net = k.inc - k.exp;
   const tech = S.count('inst') ? .65 : 1, us = Math.max(0, S.pop - sew), ui = Math.max(0, ind * tech * (1 + S.m('eff')) - eff);
   S.sew = { made: S.pop, clean: Math.min(S.pop, sew), left: us }; S.eff = { made: ind * tech * (1 + S.m('eff')), clean: Math.min(ind, eff), left: ui };
   const mm = S.mon(); S.riverT = U.clamp(88 * Math.exp(-(us * .85 + ui * 6) / 7600) + (mm >= 6 && mm <= 8 ? 6 : 0), 2, 98);
@@ -530,6 +573,7 @@ S.thought = p => {
 const mo = () => Math.min(255, Math.floor(S.t / 24));
 S.logB = b => { if (S.log.length < 240000) S.log.push(mo(), W.bt[b], W.bx[b], W.bz[b], W.bw[b] | W.bh[b] << 4, W.bl[b] | W.br[b] << 4); };
 S.logDel = b => { if (S.log.length < 240000) S.log.push(mo(), 0, W.bx[b], W.bz[b], 0, 0); };
+S.logFly = t => { if (S.log.length < 240000) S.log.push(mo(), 220 + W.lev[t], t % N, t / N | 0, W.met[t], 0); };
 S.logRoad = (t, c) => { if (S.log.length < 240000) S.log.push(mo(), 200 + c, t % N, t / N | 0, W.met[t], 0); };
 
 /* ---------- The tick ---------- */
@@ -557,7 +601,7 @@ const goalsQuiet = () => { S.rank = D.RANKS.reduce((a, q, i) => S.best >= q[0] ?
 S.refresh = () => { networks(); candidates(); };
 
 /* ---------- Saving ---------- */
-const KEEP = ['mode', 'name', 't', 'money', 'loan', 'free', 'tax', 'mood', 'river', 'sev', 'rain', 'rainT', 'rainLeft', 'done', 'gi', 'mods', 'hist', 'evLast', 'evSeen', 'rank', 'lastNet', 'whistle', 'best', 'seed', 'lost', 'won', 'feed'];
+const KEEP = ['mode', 'name', 't', 'money', 'loan', 'free', 'tax', 'mood', 'river', 'sev', 'rain', 'rainT', 'rainLeft', 'done', 'gi', 'mods', 'hist', 'evLast', 'evSeen', 'rank', 'lastNet', 'whistle', 'best', 'seed', 'lost', 'won', 'feed', 'rules', 'fund', 'ride'];
 S.save = () => { const o = { v: 1 }; for (const k of KEEP) o[k] = S[k]; o.log = U.b64(Uint8Array.from(S.log)); return o; };
 S.restore = o => { S.reset(o); for (const k of KEEP) if (o[k] !== undefined) S[k] = o[k]; S.log = o.log ? Array.from(U.unb64(o.log)) : []; S.msgN = 0; S.feed.forEach(f => { S.msgN = Math.max(S.msgN, f.i || 0); }); };
 })();

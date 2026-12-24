@@ -1,7 +1,7 @@
 'use strict';
 /* Nagar: everything that moves. Vehicles carry real residents between their real homes and jobs. */
 (function () {
-const G = globalThis.G, { U, D, W, S, X, R } = G, N = D.N, T = N * N, DX = D.DX, DZ = D.DZ, ID = D.T;
+const G = globalThis.G, { U, D, W, S, X, R } = G, N = D.N, T = N * N, TM = T - 1, T2 = T * 2, DX = D.DX, DZ = D.DZ, ID = D.T;
 const A = G.A = { list: [], trains: [], metros: [], boats: [], cows: [], follow: null, max: 220, time: 0 };
 const rnd = Math.random, cam = R.cam, hue = c => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255];
 const CAR = [0xF2EFE8, 0xF2EFE8, 0xC9CCCE, 0x8C949A, 0x9C2F2A, 0x2F4A6E, 0x3E4448, 0x7A5A3C, 0xD9D2BE].map(hue), SHIRT = [0xEDE6D6, 0x5B84B8, 0xB4432F, 0xE2A02B, 0x3E8E54, 0x8A5FA0, 0xD8708C, 0x3F7F86, 0x5A4A42, 0xF0D9A8].map(hue), SAREE = [0xC2336B, 0xE2842B, 0x2F8F7A, 0x9C3FA0, 0xD9342F, 0x3F5FB0, 0xE8B92E].map(hue), BUS = [0x2F7F86, 0xD9682B, 0x3E8E54].map(hue), TRUCK = [0xD9682B, 0x2F62A0, 0xE2A02B, 0x9C2F2A].map(hue);
@@ -42,18 +42,22 @@ A.models = () => {
 };
 
 /* ---------- State ---------- */
-const tail = new Int32Array(T * 8), junction = new Uint8Array(T), cowAt = new Uint8Array(T); const Q = []; let nid = 1;
+const tail = new Int32Array(T2 * 8), junction = new Uint8Array(T2), cowAt = new Uint8Array(T); const Q = []; let nid = 1;
 const c5 = [0, 0, 0, 0, 0];
 A.reset = () => { A.list = []; A.byId = new Map(); A.trains = []; A.metros = []; A.boats = []; A.cows = []; A.follow = null; tail.fill(0); junction.fill(0); cowAt.fill(0); A.kid = null; A.next = 3; A.bang = []; mRev = -1; A.leap = null; };
 const LEN = { car: .27, erick: .19, auto: .19, bike: .13, cycle: .11, bus: .6, truck: .46, amb: .29, engine: .4 }, SPD = { car: 1, erick: .68, auto: .78, bike: 1.12, cycle: .46, bus: .74, truck: .7, amb: 1.7, engine: 1.7 };
-const LANE = [0, .075, .15, .3], LANE2 = [0, .075, .15, .13], KERB = [0, .195, .365, .455];
-const dirB = (a, b) => { const d = b - a; return d === 1 ? 1 : d === -1 ? 3 : d === N ? 2 : 0; };
+const LANE = [0, .075, .15, .3], LANE2 = [0, .075, .15, .13], KERB = [0, .195, .365, .455], ONE = [.13, .3, -.13, -.3];
+const dirB = W.side, roadOf = t => t < T ? D.ROAD[W.road[t]] : D.FLYR[W.lev[t & TM]] || D.FLYR[1];
+/* How far from the middle of the road this vehicle drives */
+const laneAt = (v, t) => { if (W.oneOut(t) >= 0) return t >= T ? (v.lane & 2 ? -.095 : .095) : W.road[t] === 3 ? ONE[v.lane] : W.road[t] === 2 ? (v.lane & 2 ? -.15 : .15) : 0; if (t >= T) return .095; const c = W.road[t]; return c === 3 ? (v.sub || W.ramp[t] ? .3 : .13) : LANE[c]; };
+/* Out of sight: anywhere in a tunnel past its mouth */
+const buried = (t, a, b, s) => { if (t < T || W.lev[t & TM] !== 2) return false; const l = W.low(t & TM); return l < 0 || (a === l ? s > .5 : b === l ? s < .5 : true); };
 
 /* ---------- Trips ---------- */
 A.drive = (kind, P, o) => {
   if (!P || P.length < 2) return null;
   const c = kind === 'car' ? CAR : kind === 'bus' ? BUS : kind === 'truck' ? TRUCK : kind === 'erick' ? BUS : SHIRT;
-  const v = Object.assign({ id: nid++, kind, P, i: 0, s: .5, v: 0, sub: kind === 'bike' || kind === 'car' ? (rnd() < .5 ? 1 : 0) : 0, col: c[Math.floor(rnd() * c.length)], ph: rnd(), stuck: 0, key: -1, ahead: 0, x: 0, y: 0, z: 0, a: 0, len: LEN[kind], fade: 0 }, o);
+  const v = Object.assign({ id: nid++, kind, P, i: 0, s: .5, v: 0, sub: kind === 'bike' || kind === 'car' ? (rnd() < .5 ? 1 : 0) : 0, col: c[Math.floor(rnd() * c.length)], ph: rnd(), lane: Math.floor(rnd() * 4), stuck: 0, key: -1, ahead: 0, x: 0, y: 0, z: 0, a: 0, len: LEN[kind], fade: 0 }, o);
   enter(v); A.list.push(v); A.byId.set(v.id, v); place(v); return v;
 };
 A.stroll = (t, o) => {         // somebody on foot, wandering the footpaths
@@ -62,9 +66,11 @@ A.stroll = (t, o) => {         // somebody on foot, wandering the footpaths
   A.list.push(v); A.byId.set(v.id, v); placeF(v); return v;
 };
 function enter(v) {
-  const t = v.P[v.i], n = v.P[v.i + 1], d = n === undefined ? (v.i ? dirB(v.P[v.i - 1], t) : 0) : dirB(t, n), k = t * 8 + d * 2 + (W.road[t] === 3 ? v.sub : 0); v.key = k; v.ahead = tail[k]; tail[k] = v.id;
-  v.jn = W.deg(W.rm[t]) > 2; if (v.jn) junction[t]++; v.len1 = v.i === 0 || n === undefined ? .5 : ((dirB(v.P[v.i - 1], t) ^ d) & 1) ? .8 : 1;
+  const t = v.P[v.i], n = v.P[v.i + 1], d = n === undefined ? (v.i ? dirB(v.P[v.i - 1], t) : 0) : dirB(t, n), k = keyOf(v, t, d); v.key = k; v.ahead = tail[k]; tail[k] = v.id;
+  v.jn = W.deg(W.rm[t]) > 2; if (v.jn) junction[t]++; v.len1 = v.i === 0 || n === undefined ? .5 : v.jn ? ((dirB(v.P[v.i - 1], t) ^ d) & 1 ? .8 : 1) : U.clamp(W.len[t] * 1.04, .2, 1.25);
 }
+/* Vehicles in the same lane of the same piece of road queue behind each other */
+const keyOf = (v, t, d) => { const o = W.oneOut(t) >= 0; return o ? t * 8 + (v.lane & 2 ? d ^ 2 : d) * 2 + (W.road[t] === 3 && t < T ? v.lane & 1 : 0) : t * 8 + d * 2 + (W.road[t] === 3 && t < T && !W.ramp[t] ? v.sub : 0); };
 const leave = v => { const t = v.P[v.i]; if (v.jn && junction[t]) junction[t]--; v.jn = false; };
 const alive = id => { const q = A.byId.get(id); return q && !q.dead ? q : null; };
 const kill = v => { if (v.dead) return; v.dead = 1; if (!v.foot) leave(v); A.byId.delete(v.id); };
@@ -73,12 +79,12 @@ A.green = (t, d) => { const j = W.junc[t]; if (j === 1) return ((A.time / 3.4 + 
 
 function drive(v, dt) {
   const P = v.P, t = P[v.i], last = v.i >= P.length - 1; if (!W.road[t]) return kill(v);
-  let vm = D.ROAD[W.road[t]].v * SPD[v.kind] * (v.fast ? 1 : U.clamp(1.25 - S.vc[t] * .42, .3, 1.1)); if (cowAt[t] && !v.fast) vm *= .32; if (S.fl[t]) vm *= .3; if (S.fog > .4) vm *= .75;
+  let vm = roadOf(t).v * SPD[v.kind] * (v.fast ? 1 : U.clamp(1.25 - S.vc[t] * .42, .3, 1.1)); if (cowAt[t] && !v.fast) vm *= .32; if (S.fl[t]) vm *= .3; if (S.fog > .4) vm *= .75;
   let gap = 9; const L = v.len1; let q = v.ahead ? alive(v.ahead) : null;
   if (q && q.key === v.key && q !== v) gap = (q.s - v.s) * L - (q.len + v.len) / 2; else v.ahead = 0;
   if (!last) {
     const n = P[v.i + 1]; if (!W.road[n]) { v.P = P.slice(0, v.i + 1); return; }
-    if (gap > .5) { const n2 = P[v.i + 2], d = n2 === undefined ? dirB(t, n) : dirB(n, n2), k = n * 8 + d * 2 + (W.road[n] === 3 ? v.sub : 0), h = alive(tail[k]); if (h && h.key === k && h !== v) gap = Math.min(gap, (1 - v.s) * L + h.s * h.len1 - (h.len + v.len) / 2); }
+    if (gap > .5) { let far = (1 - v.s) * L; for (let j = 1; j < 4 && far < .9; j++) { const m = P[v.i + j], n2 = P[v.i + j + 1]; if (m === undefined || !W.road[m]) break; const d = n2 === undefined ? dirB(P[v.i + j - 1], m) : dirB(m, n2), k = keyOf(v, m, d), h = alive(tail[k]); if (h && h.key === k && h !== v) { gap = Math.min(gap, far + h.s * h.len1 - (h.len + v.len) / 2); break; } far += W.len[m]; } }
     if (v.s < .93 && !v.fast) { const stop = (.93 - v.s) * L - v.len * .5; if (W.deg(W.rm[n]) > 2 && W.road[n] > 1 && !A.green(n, dirB(t, n)) && v.stuck < 9) gap = Math.min(gap, stop); if (W.rail[n] && !W.xing[n] && A.shut && A.shut.has(n)) { gap = Math.min(gap, stop - .06); v.stuck = Math.min(v.stuck, 5); } }
   }
   if (v.wait > 0) { v.wait -= dt; vm = 0; }
@@ -86,23 +92,23 @@ function drive(v, dt) {
   if (v.v < .03 && !(v.wait > 0)) { v.stuck += dt; if (v.stuck > 14 && !v.star) { v.fade = Math.max(v.fade, .01); } } else v.stuck = 0; if (v.fade) { v.fade += dt; if (v.fade > .6) return kill(v); }
   v.s += v.v * dt / L;
   if (last && v.s >= .5) { v.s = .5; return arrive(v); }
-  if (v.s >= 1) { v.s -= 1; leave(v); v.i++; enter(v); if (v.kind === 'bus' && W.stop[P[v.i]] && !(v.wait > 0)) v.wait = 1.6; }
+  if (v.s >= 1) { v.s -= 1; leave(v); v.i++; enter(v); v.s = Math.min(.95, v.s * L / v.len1); if (v.kind === 'bus' && W.stop[P[v.i]] && !(v.wait > 0)) v.wait = 1.6; }
   place(v);
 }
 function place(v) {
   const P = v.P, t = P[v.i], a = v.i ? dirB(t, P[v.i - 1]) : -1, b = v.i < P.length - 1 ? dirB(t, P[v.i + 1]) : -1; let s = v.s; if (a < 0) s = (s - .5) * 2; else if (b < 0) s = s * 2;
-  W.curve(W.rm, t, a, b, U.sat(s), c5); const c = W.road[t], off = c === 3 ? (v.sub ? LANE[3] : LANE2[3]) : LANE[c];
+  W.curve(W.rm, t, a, b, U.sat(s), c5); const off = laneAt(v, t); v.hid = buried(t, a, b, a < 0 || b < 0 ? 1 : s);
   if (v.off === undefined) v.off = off; v.off += (off - v.off) * .12; v.x = c5[0] + c5[4] * v.off; v.z = c5[2] - c5[3] * v.off; v.y = c5[1] + .02; const g = Math.atan2(c5[3], c5[4]); let e = g - v.a; while (e > Math.PI) e -= 6.28319; while (e < -Math.PI) e += 6.28319; v.a += v.v < 0 ? 0 : e * (v.fresh ? .35 : 1); v.fresh = 1;
 }
 function placeF(v) {
-  let s = v.s; if (v.a0 < 0 && v.b0 < 0) s = .5; W.curve(W.rm, v.t, v.a0, v.b0, U.sat(s), c5); const o = (KERB[W.road[v.t]] || .2) * v.side + v.jit; v.x = c5[0] + c5[4] * o; v.z = c5[2] - c5[3] * o; v.y = c5[1] + .012; v.a = Math.atan2(c5[3], c5[4]);
+  let s = v.s; if (v.a0 < 0 && v.b0 < 0) s = .5; W.curve(W.rm, v.t, v.a0, v.b0, U.sat(s), c5); v.hid = buried(v.t, v.a0, v.b0, s); const o = v.t >= T ? .15 * v.side : (KERB[W.road[v.t]] || .2) * v.side + v.jit; v.x = c5[0] + c5[4] * o; v.z = c5[2] - c5[3] * o; v.y = c5[1] + .012; v.a = Math.atan2(c5[3], c5[4]);
 }
 function foot(v, dt) {
   if (!W.road[v.t]) return kill(v); v.life -= dt; if (v.life < 0 && !v.star) { v.fade += dt; if (v.fade > .8) return kill(v); }
   v.s += v.v * dt * (v.a0 < 0 || v.b0 < 0 ? 2 : 1);
   if (v.s >= 1) {
     if (v.path) { const i = v.path.indexOf(v.t); if (i >= v.path.length - 1 || i < 0) { v.s = 1; return arrive(v); } const n = v.path[i + 1]; v.a0 = dirB(n, v.t); v.t = n; const m = v.path[i + 2]; v.b0 = m === undefined ? -1 : dirB(n, m); v.s = 0; placeF(v); return; }
-    if (v.b0 < 0) { v.b0 = v.a0; v.a0 = -1; v.side *= -1; v.s = 0; return; } const n = W.nbr(v.t, v.b0); if (n < 0 || !W.road[n] || W.wet(n)) { v.a0 = v.b0; v.b0 = -1; v.s = 0; v.side *= -1; return kill(v); }
+    if (v.b0 < 0) { v.b0 = v.a0; v.a0 = -1; v.side *= -1; v.s = 0; return; } const n = W.nbr(v.t & TM, v.b0); if (v.t >= T || n < 0 || !W.road[n] || W.wet(n)) { v.a0 = v.b0; v.b0 = -1; v.s = 0; v.side *= -1; return kill(v); }
     v.a0 = v.b0 ^ 2; v.t = n; const L = []; for (let d = 0; d < 4; d++) if (W.rm[n] >> d & 1 && d !== v.a0) L.push(d); v.b0 = L.length ? L[Math.floor(rnd() * L.length)] : -1; v.s = 0;
   }
   placeF(v);
@@ -117,10 +123,10 @@ const RUSH = [.05, .03, .03, .04, .1, .3, .55, .85, 1, 1, .8, .7, .72, .7, .66, 
 let homes = [], shops = [], mills = [], homeRev = -1;
 const lists = () => { const k = W.rev.b + S.pop; if (k === homeRev) return; homeRev = k; homes = []; shops = []; mills = []; A.stops = []; for (let b = 0; b < W.nb; b++) { if (W.bs[b] !== 1 || W.ba[b] < 0) continue; const ty = W.bt[b]; if (ty === 1 && W.bo[b] > 0) homes.push(b); else if (ty === 2 || ty === ID.gol || ty === ID.chaat) shops.push(b); else if (ty === 3 && W.be[b] > 2) mills.push(b); } for (let t = 0; t < T; t++) if (W.stop[t] && W.road[t] > 1) A.stops.push(t); };
 const near = (L, r) => { for (let i = 0; i < 14; i++) { const b = L[Math.floor(rnd() * L.length)]; if (Math.abs(W.bx[b] - cam.x) < r && Math.abs(W.bz[b] - cam.z) < r) return b; } return L[Math.floor(rnd() * L.length)]; };
-const onScreen = t => { const p = R.project((t % N) + .5, .2, (t / N | 0) + .5); return p && p[0] > -20 && p[1] > -20 && p[0] < R.cw + 20 && p[1] < R.ch + 20; };
+const onScreen = t => { const p = R.project((t % N) + .5, .2, ((t & TM) / N | 0) + .5); return p && p[0] > -20 && p[1] > -20 && p[0] < R.cw + 20 && p[1] < R.ch + 20; };
 function spawnCar() {
   const h = S.hr(), view = U.clamp(cam.d * .8, 14, 60); let P = null, kind = 'car', o = {};
-  if (h < 5 && rnd() < .6 || rnd() < .13) { if (!mills.length) return; const m = near(mills, view), e = W.map.road[0], ends = [e[0], e[e.length - 1]].map(p => p[1] * N + p[0]).filter(t => W.road[t]); if (!ends.length) return; P = S.path(W.ba[m], ends[Math.floor(rnd() * ends.length)]); if (P && rnd() < .5) P.reverse(); if (P && P.some(t => W.road[t] < 2) && P.length > 60) P = null; kind = 'truck'; o = { to: 'Goods run', b: m }; }
+  if (h < 5 && rnd() < .6 || rnd() < .13) { if (!mills.length) return; const m = near(mills, view), e = W.map.road[0], ends = [e[0], e[e.length - 1]].map(p => p[1] * N + p[0]).filter(t => W.road[t]); if (!ends.length) return; P = S.path(W.ba[m], ends[Math.floor(rnd() * ends.length)], true); if (P && rnd() < .5 && !W.anyOne) P.reverse(); if (P && P.some(t => W.road[t] < 2) && P.length > 60) P = null; kind = 'truck'; o = { to: 'Goods run', b: m }; }
   else {
     if (!homes.length) return; const b = near(homes, view), k = Math.floor(rnd() * W.bo[b]), p = S.person(b, k); let a = W.ba[b], z = -1, why = '';
     if (p.work >= 0 && (h < 12 || h > 15.5) && rnd() < .85) { z = W.ba[p.work]; why = h < 12 ? 'Going to work' : 'Going home'; if (h > 15.5) [a, z] = [z, a]; kind = S.modeOf(a, z, p.d || 99, rnd()); }
@@ -181,7 +187,7 @@ A.startFollow = (p, v) => {
   S.done.follow = 1; return F;
 };
 A.pick = (px, py) => {          // the moving thing under a finger
-  if (cam.d > 75) return null; let best = null, bd = 30; for (const v of A.list) { const p = R.project(v.x, v.y + .07, v.z); if (!p) continue; const d = Math.hypot(p[0] - px, p[1] - py); if (d < bd) { bd = d; best = v; } } for (const c of A.cows) { const p = R.project(c.x, W.H(c.x, c.z) + .07, c.z); if (p && Math.hypot(p[0] - px, p[1] - py) < Math.min(bd, 24)) return { cow: c }; } return best;
+  if (cam.d > 75) return null; let best = null, bd = 30; for (const v of A.list) { if (v.hid) continue; const p = R.project(v.x, v.y + .07, v.z); if (!p) continue; const d = Math.hypot(p[0] - px, p[1] - py); if (d < bd) { bd = d; best = v; } } for (const c of A.cows) { const p = R.project(c.x, W.H(c.x, c.z) + .07, c.z); if (p && Math.hypot(p[0] - px, p[1] - py) < Math.min(bd, 24)) return { cow: c }; } return best;
 };
 S.onFire = b => { let best = -1, bd = 1e9; for (let q = 0; q < W.nb; q++) if (W.bt[q] === ID.fire && W.bs[q] === 1) { const d = Math.hypot(W.bx[q] - W.bx[b], W.bz[q] - W.bz[b]); if (d < bd) { bd = d; best = q; } } if (best >= 0) { const P = S.path(W.ba[best], W.ba[b]); if (P) A.drive('engine', P, { fast: 1, star: 1, to: 'To the fire' }); } if (G.Snd) G.Snd.siren(); };
 
@@ -195,7 +201,7 @@ A.pos = () => { const F = A.follow; if (!F) return null; if (F.v) return [F.v.x,
 const fk = (x, y, z, s, c, a) => R.puff(1, x, y, z, s, c[0], c[1], c[2], a);
 A.draw = t => {
   R.clearInst(); R.clearPuff(); const n = R.env.night || 0, far = cam.d > 90, lite = R.q === 0, vr = U.clamp(cam.d * 1.7, 24, 140);
-  for (const v of A.list) { if (Math.abs(v.x - cam.x) > vr || Math.abs(v.z - cam.z) > vr) continue; const f = v.fade ? Math.max(.05, 1 - v.fade * 1.4) : 1; R.put(v.kind, v.x, v.y - (1 - f) * .15, v.z, v.a, v.col[0], v.col[1], v.col[2], v.v < .02 && v.foot ? 0 : v.ph);
+  for (const v of A.list) { if (v.hid || Math.abs(v.x - cam.x) > vr || Math.abs(v.z - cam.z) > vr) continue; const f = v.fade ? Math.max(.05, 1 - v.fade * 1.4) : 1; R.put(v.kind, v.x, v.y - (1 - f) * .15, v.z, v.a, v.col[0], v.col[1], v.col[2], v.v < .02 && v.foot ? 0 : v.ph);
     if (n > .25 && !v.foot && !far && v.kind !== 'cycle') R.puff(1, v.x + Math.sin(v.a) * v.len * .5, v.y + .012, v.z + Math.cos(v.a) * v.len * .5, .3, .62, .52, .34, n * .5, 1, v.a, 1); if (v.fast && Math.sin(t * 14) > 0) fk(v.x, v.y + .2, v.z, .28, v.kind === 'amb' ? [.2, .4, 1] : [1, .2, .1], .8); if (v.lost) fk(v.x, v.y + .1, v.z, .16 + .05 * Math.sin(t * 5), [1, .3, .2], .35); }
   if (!far) for (const c of A.cows) R.put(c.k, c.x, W.H(c.x, c.z) + .015, c.z, c.a, 1, 1, 1, 0);
   for (const r of A.trains) { const l = r.g ? .6 : .8; for (let i = 0; i <= r.n; i++) { const u = r.u - (i ? .78 + (i - 1) * l + l * .5 - .1 : 0) - .4, p = A.at(r.P, W.lm, u, c5); if (!p) continue; const a = Math.atan2(p[3], p[4]); R.put(i ? r.g ? 'goods' : 'coach' : 'loco', p[0], p[1] + .02, p[2], a, r.col[0], r.col[1], r.col[2], 0); if (!i && n > .2) R.puff(1, p[0] + p[3] * .4, p[1] + .05, p[2] + p[4] * .4, 1.3, .8, .7, .45, n * .6, 1, a, 1); } }

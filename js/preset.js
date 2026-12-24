@@ -16,7 +16,13 @@ G.preset = (opt) => {
   const o = opt || {}, r = U.rng(o.seed || 77);
   W.makeMap(D.KANPUR); S.reset({ mode: 'old', name: 'Kanpur', seed: 9 });
   const lay = (L, c) => { for (let i = 0; i + 1 < L.length; i++) { const p = W.planRoad(W.line(L[i][0], L[i][1], L[i + 1][0], L[i + 1][1]), c); if (!p.err) W.buildRoad(p, c); } };
+  W.hold = true;                      // work out the network once, at the end
   for (const L of MAIN) lay(L, 3); for (const L of SEC) lay(L, 2);
+  /* the river road bends with the Ganga from Tilak Nagar to the bridge */
+  const bend = (raw, c) => { const p = W.planRoad(W.shape(raw, 'free'), c); if (!p.err) W.buildRoad(p, c); return p.err; }, shore = [[46.5, 36.5], [46.5, 34], [47, 31.5]];
+  for (let x = 48.5; x < 91; x += .5) { let z = 62; while (z > 12 && W.riverSD(x, z) > 4.6) z -= .1; shore.push([x, z]); } shore.push([92.5, Math.round(shore[shore.length - 1][1]) + .5]); G.presetErr = [bend(shore, 2)];
+  /* and one flyover over Bada Chauraha */
+  { const p = W.planFly(W.shape([[56.5, 50.5], [73.5, 50.5]], 'line', 1), 1, { cls: 3 }); G.presetErr.push(p.err); if (!p.err) W.buildFly(p); }
   /* each locality gets its own small grid of streets and galis */
   const free = t => !W.kind[t] && !W.rail[t] && !W.bid[t];
   for (let l = 0; l < W.locN.length; l++) {
@@ -27,6 +33,7 @@ G.preset = (opt) => {
       if (k % sx === ax) { let P = []; for (let z = 1; z < N; z++) { const t = z * N + k; if (z < N - 1 && W.loc[t] === l && free(t) && dens(k, z) > .16) P.push(t); else { run(P, (k / sx | 0) & 1 ? 1 : 2); P = []; } } }
     }
   }
+  W.hold = false; W.rev.road++; W.reaccess(); for (const t of W.covL) W.tree[t] = 0;
   /* drop streets that do not reach the highway */
   S.refresh(); const main = S.comp[36 * N + 2]; for (let t = 0; t < N * N; t++) if (W.road[t] && S.comp[t] !== main) W.removeAt(t);
   const put = (k, x, z, rad = 9) => { const id = D.T[k]; for (let q = 0; q <= rad; q++) for (let a = 0; a < 16; a++) { const i = Math.round(x + Math.cos(a / 16 * 6.283) * q), j = Math.round(z + Math.sin(a / 16 * 6.283) * q); if (i < 1 || j < 1 || i > N - 2 || j > N - 2) continue; const f = W.fit(id, i, j); if (f.ok) return W.build(id, f); } return -1; };
@@ -50,7 +57,7 @@ G.preset = (opt) => {
     if (big) { if (c < 2 || r() > (c === 3 ? .5 : .16) * (d + .1) || x > N - 3 || z > N - 3) continue; let ok = 1; for (let q = 0; q < 4; q++) { const k = (z + (q >> 1)) * N + x + (q & 1); if (W.bid[k] || W.zone[k] !== zn || !W.canZone(k)) ok = 0; } if (ok) mk(t, zn, 2, c === 3 && r() < d * .85 - .12 ? 4 : 3); }
     else { if (r() < .05 + (d < .3 ? .22 : 0)) continue; mk(t, zn, 1, r() < .2 + d * .75 ? 2 : 1); }
   }
-  for (let t = 0; t < N * N; t++) { const x = t % N, z = t / N | 0; if (dens(x, z) > .22 && !W.kind[t] && !W.bid[t] && !W.road[t] && !W.rail[t] && !W.zone[t]) W.tree[t] = r() < .55 ? 1 + Math.floor(r() * 2.4) : 0; }
+  for (let t = 0; t < N * N; t++) { const x = t % N, z = t / N | 0; if (dens(x, z) > .22 && !W.kind[t] && !W.bid[t] && !W.road[t] && !W.rail[t] && !W.zone[t] && !W.cov[t] && W.lev[t] !== 1) W.tree[t] = r() < .55 ? 1 + Math.floor(r() * 2.4) : 0; }
   W.rev.road++; W.rev.zone++; W.rev.b++; W.reaccess(); W.dirty.fill(1); W.stack = [];
   Object.assign(S, { money: 3500000, river: 21, gi: 15, passes: 5, t: 8 }); S.done.junc = 1; S.done.ghat = 6;
   S.settle(o.quick ? 1 : 3); S.river = 21; for (let b = 0; b < W.nb; b++) if (W.bt[b] === 1) W.bm[b] = S.feel(b); S.settle(1); S.notes = []; S.best = S.pop;

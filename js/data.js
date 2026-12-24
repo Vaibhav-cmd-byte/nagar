@@ -59,6 +59,8 @@ D.TOOLS = {
   gali: { n: 'Gali', cat: 'roads', kind: 'road', cls: 1, cost: 2500, up: 40, d: 'Narrow lane. Cheap and quiet. Homes stay low, no buses.' },
   sadak: { n: 'Street', cat: 'roads', kind: 'road', cls: 2, cost: 6000, up: 90, d: 'Two lanes and footpaths. Allows mid-size buildings.' },
   marg: { n: 'Main road', cat: 'roads', kind: 'road', cls: 3, cost: 18000, up: 220, d: 'Four lanes, lights and a divider. Towers grow here.' },
+  fly: { n: 'Flyover', cat: 'roads', kind: 'fly', lev: 1, cost: 65000, up: 600, at: 900, d: 'Drag along a road to carry traffic over its junctions, or across anything. The road below stays.' },
+  tunnel: { n: 'Tunnel', cat: 'roads', kind: 'fly', lev: 2, cost: 140000, up: 900, at: 3000, d: 'Runs under houses, railway and river. Nothing above has to go.' },
   signal: { n: 'Traffic signal', cat: 'roads', kind: 'tap', cost: 90000, at: 300, d: 'Tap a junction. It handles 30% more traffic.' },
   circle: { n: 'Gol chakkar', cat: 'roads', kind: 'tap', cost: 220000, at: 1500, d: 'Tap a junction. A roundabout handles 60% more.' },
   rob: { n: 'Rail overbridge', cat: 'roads', kind: 'tap', cost: 700000, at: 1200, d: 'Tap a level crossing. No more waiting at the phatak.' },
@@ -74,7 +76,7 @@ D.TOOLS = {
   clear: { n: 'Remove', cat: 'clear', kind: 'clear', cost: 500, d: 'Drag over anything you want gone.' }
 };
 D.CATS = [
-  { k: 'roads', n: 'Roads', items: ['sadak', 'gali', 'marg', 'signal', 'circle', 'rob'] },
+  { k: 'roads', n: 'Roads', items: ['sadak', 'gali', 'marg', 'fly', 'tunnel', 'signal', 'circle', 'rob'] },
   { k: 'zones', n: 'Zones', items: ['zR', 'zC', 'zI'] },
   { k: 'supply', n: 'Supply', items: ['bore', 'sub', 'tanki', 'safai', 'etp', 'solar', 'stp', 'bund', 'wworks', 'thermal'] },
   { k: 'care', n: 'Care', items: ['clinic', 'school', 'chowki', 'gau', 'fire', 'hosp', 'college', 'thana'] },
@@ -89,6 +91,19 @@ D.LEVELN = [null,
   ['', 'Corner shops', 'Market building', 'Commercial complex', 'Office tower'],
   ['', 'Workshop', 'Mill', 'Factory', 'Modern plant']];
 D.ROAD = [null, { n: 'Gali', cost: 12, cap: 70, v: .55 }, { n: 'Street', cost: 8, cap: 240, v: .95 }, { n: 'Main road', cost: 5, cap: 760, v: 1.45 }];
+D.FLYR = [null, { n: 'Flyover', cost: 4, cap: 620, v: 1.7 }, { n: 'Tunnel', cost: 4, cap: 620, v: 1.6 }];
+/* Rules a locality can be given. c: rupees a month for each person living there */
+D.RULES = [
+  { k: 'lorry', n: 'No lorries', at: 400, d: 'Goods lorries go around. Roads hold 15% more and homes sleep better, but mills here earn 15% less.' },
+  { k: 'car', n: 'Odd-even cars', at: 1500, d: 'One car in three stays home. People grumble if no bus or metro is near.' },
+  { k: 'low', n: 'Keep it low', at: 400, d: 'Nothing grows past two floors. The old look lifts land value.' },
+  { k: 'night', n: 'Night bazaar', at: 800, d: 'Shops sell 25% more. The neighbours lose some sleep.' },
+  { k: 'rain', n: 'Rainwater tanks', at: 600, c: 6, d: 'Homes here need 30% less piped water.' },
+  { k: 'bins', n: 'Sort the garbage', at: 600, c: 4, d: 'A third less garbage to collect.' },
+  { k: 'sun', n: 'Rooftop solar', at: 1000, c: 9, d: 'Everyone here takes 35% less power.' },
+  { k: 'alarm', n: 'Smoke alarms', at: 1000, c: 3, d: 'Three fires in four never start.' },
+  { k: 'green', n: 'A tree at every door', at: 800, c: 7, d: 'A quarter less smoke, and prettier lanes.' }
+];
 D.SVC = ['water', 'health', 'school', 'safety', 'fire', 'safai'];
 D.SVCN = { water: 'Water', health: 'Health', school: 'Schools', safety: 'Safety', fire: 'Fire cover', safai: 'Garbage' };
 
@@ -176,7 +191,10 @@ D.GOALS = [
   { k: 'dolphin', t: 'Bring the river dolphins back', g: 75, v: s => Math.round(s.river), r: 2000000, why: 'They return when the Ganga stays above 75.' },
   { k: 'p10000', t: 'Reach 10,000 people', g: 10000, v: s => s.pop, r: 2000000, why: 'Mahanagar.' },
   { k: 'net', t: 'Earn \u20b95 L in a month', g: 500000, v: s => Math.max(0, Math.round(s.lastNet)), m: 1, r: 1000000, why: 'A city that pays for itself.' },
-  { k: 'p25000', t: 'Reach 25,000 people', g: 25000, v: s => s.pop, r: 5000000, why: 'The biggest name on the board.' }
+  { k: 'p25000', t: 'Reach 25,000 people', g: 25000, v: s => s.pop, r: 5000000, why: 'The biggest name on the board.' },
+  { k: 'fly', t: 'Fly over a jam', g: 1, v: s => s.done.fly || 0, tool: 'fly', r: 1500000, why: 'Drag a flyover along your busiest road, across its junctions.' },
+  { k: 'rule', t: 'Give a mohalla its own rule', g: 1, v: s => s.done.rule || 0, r: 500000, why: 'Menu, then Mohalla rules. Start with the one that has the most lorries.' },
+  { k: 'dig', t: 'Dig a tunnel', g: 1, v: s => s.done.dig || 0, tool: 'tunnel', r: 2500000, why: 'Straight under the river, if you dare.' }
 ];
 D.RANKS = [[0, 'Khaali zameen'], [50, 'Mohalla'], [800, 'Kasba'], [2000, 'Nagar'], [5000, 'Shehar'], [10000, 'Mahanagar'], [25000, 'Rajdhani']];
 

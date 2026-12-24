@@ -34,7 +34,7 @@ function setup() {
   const pv = gl.getExtension('WEBGL_provoking_vertex'); if (pv) pv.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);      // much cheaper on Apple devices, same picture
   for (const k of ['city', 'depth', 'inst', 'instD', 'water', 'far', 'sky', 'puff', 'rain', 'tile']) prog[k] = compile(k, SH[k]);
   chunks = []; for (let z = 0; z < 8; z++) for (let x = 0; x < 8; x++) chunks.push({ x, z, near: mesh(), far: mesh(), dn: 1, df: 1, smoke: [], top: 2 });
-  tx.tile = tex(N, N, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR); tx.over = tex(N, N, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR); tx.light = tex(N, N, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+  tx.tile = tex(N, N, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR); tx.over = tex(N, N * 2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR); tx.light = tex(N, N, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); tx.ao = tex(512, 512, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR, new Uint8Array(262144).fill(255)); tx.riv = tex(256, 256, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR); tx.mask = tex(N, N, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
   farV = gl.createVertexArray(); gl.bindVertexArray(farV); let b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); const e = 1400; gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-e, e, e, e, e, -e, -e, e, e, -e, -e, -e]), gl.STATIC_DRAW); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(0);
   emptyV = gl.createVertexArray();
@@ -80,7 +80,7 @@ function aoChunk(c) {
   const X0 = c.x * 64, Z0 = c.z * 64; for (let z = 0; z < 64; z++) occ.fill(0, (Z0 + z) * 512 + X0, (Z0 + z) * 512 + X0 + 64);
   for (let z = c.z * 16; z < c.z * 16 + 16; z++) for (let x = c.x * 16; x < c.x * 16 + 16; x++) {
     const t = z * N + x, b = W.bid[t] - 1; let v = 0, i0 = 0, i1 = 4;
-    if (b >= 0) { const ty = W.bt[b]; v = W.bs[b] === 0 ? 90 : ty < 4 ? [0, 150, 205, 235, 255][W.bl[b]] : D.B[ty].val && !D.B[ty].jobs ? 40 : 190; } else if (W.tree[t]) v = 40 + W.tree[t] * 34; else if (W.met[t]) v = 90;
+    if (b >= 0) { const ty = W.bt[b]; v = W.bs[b] === 0 ? 90 : ty < 4 ? [0, 150, 205, 235, 255][W.bl[b]] : D.B[ty].val && !D.B[ty].jobs ? 40 : 190; } else if (W.tree[t]) v = 40 + W.tree[t] * 34; else if (W.met[t]) v = 90; else if (W.lev[t] === 1) v = 70;
     if (v) for (let j = i0; j < i1; j++) for (let i = i0; i < i1; i++) occ[(z * 4 + j) * 512 + x * 4 + i] = v;
   }
 }
@@ -98,7 +98,7 @@ function aoUpload(c) {
 /* Per-plot facts for the shaders: power, zone, flood */
 const maskD = new Uint8Array(T), mA = new Float32Array(T);
 function maskTex() {                   // where town meets field, softened
-  for (let t = 0; t < T; t++) mA[t] = W.road[t] || W.bid[t] ? 1 : W.zone[t] ? .95 : W.rail[t] ? .8 : 0;
+  for (let t = 0; t < T; t++) mA[t] = W.road[t] || W.bid[t] || W.cov[t] || W.lev[t] === 1 || W.ramp[t] ? 1 : W.zone[t] ? .95 : W.rail[t] ? .8 : 0;
   for (let t = 0; t < T; t++) { const x = t % N, z = t / N | 0; let s = mA[t] * 2, k = 2; for (let d = 0; d < 4; d++) { const q = W.nbr(t, d); if (q >= 0) { s += mA[q]; k++; } } if (x && z) { s += mA[t - N - 1] * .6; k += .6; } if (x < N - 1 && z < N - 1) { s += mA[t + N + 1] * .6; k += .6; } maskD[t] = Math.min(255, s / k * 330); }
   gl.bindTexture(gl.TEXTURE_2D, tx.mask); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RED, gl.UNSIGNED_BYTE, maskD);
 }
@@ -121,7 +121,7 @@ function lightTex() {
   for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) ltD[t * 4 + k] = Math.min(255, Math.sqrt(ltA[t * 3 + k] * .55) * 255);
   gl.bindTexture(gl.TEXTURE_2D, tx.light); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, ltD);
 }
-R.setOverlay = data => { if (data) { gl.bindTexture(gl.TEXTURE_2D, tx.over); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, data); } R.over = !!data; };
+R.setOverlay = data => { if (data) { gl.bindTexture(gl.TEXTURE_2D, tx.over); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N * 2, gl.RGBA, gl.UNSIGNED_BYTE, data); } R.over = !!data; };
 
 /* ---------- Light through the day ---------- */
 const lin = (...a) => a;
@@ -177,7 +177,7 @@ const HB = [0, .5, .95, 1.9, 3.4];
 R.heightB = b => { const ty = W.bt[b]; return W.bs[b] === 0 ? .4 : ty < 4 ? (ty === 3 ? [0, .45, .6, .8, .8] : HB)[W.bl[b]] : ({ tanki: 1.8, ghanta: 2.2, thermal: 1.6, gol: 1.5, station: 1.0, mill: 1.1, hosp: 1.3, inst: 1.1, church: .9, mandir: 1, stadium: .55 })[D.B[ty].k] || .4; };
 R.pick = (px, py) => {           // building or plot under the finger, tall ones first
   const r = R.ray0(px, py); if (r[4] > -.005) return null; let k = Math.max(0, (4.4 - r[1]) / r[4]); const st = .07, end = (-.1 - r[1]) / r[4];
-  for (; k < end; k += st) { const x = r[0] + r[3] * k, y = r[1] + r[4] * k, z = r[2] + r[5] * k; if (x < 0 || z < 0 || x >= N || z >= N) continue; const t = (z | 0) * N + (x | 0), b = W.bid[t] - 1; if (b >= 0 && y - W.H(x, z) < R.heightB(b)) { const mx = W.bx[b] + W.bw[b] / 2, mz = W.bz[b] + W.bh[b] / 2, hw = W.bw[b] / 2 - .06, hh = W.bh[b] / 2 - .06; if (Math.abs(x - mx) < hw && Math.abs(z - mz) < hh) return { b, t, x, z }; } if (y < W.H(x, z)) return { b, t, x, z }; }
+  for (; k < end; k += st) { const x = r[0] + r[3] * k, y = r[1] + r[4] * k, z = r[2] + r[5] * k; if (x < 0 || z < 0 || x >= N || z >= N) continue; const t = (z | 0) * N + (x | 0), b = W.bid[t] - 1; if (b >= 0 && y - W.H(x, z) < R.heightB(b)) { const mx = W.bx[b] + W.bw[b] / 2, mz = W.bz[b] + W.bh[b] / 2, hw = W.bw[b] / 2 - .06, hh = W.bh[b] / 2 - .06; if (Math.abs(x - mx) < hw && Math.abs(z - mz) < hh) return { b, t, x, z }; } if (W.lev[t] === 1 && !W.ramp[t]) { const m = W.mid(t + T), h = W.baseY(x, z) + W.FLY; if (y < h + .05 && y > h - .12 && Math.hypot(x - m.x, z - m.z) < .5) return { b: -1, t, n: t + T, x, z }; } if (y < W.H(x, z)) return { b, t, x, z }; }
   return null;
 };
 R.project = (x, y, z) => { if (!R.VP) return null; const p = M.pt(R.VP, x, y, z); return p[3] <= 0 ? null : [(p[0] * .5 + .5) * R.cw, (.5 - p[1] * .5) * R.ch, p[2]]; };
@@ -247,6 +247,7 @@ function draw(t, w, h, vis) {
   p = prog.sky; common(p, t); gl.uniformMatrix4fv(p.u.uIVP, false, R.IVP); gl.uniform1f(p.u.uCloud, U.sat(S.rain * 1.3 + (S.mon() >= 5 && S.mon() <= 8 ? .35 : .06))); gl.bindVertexArray(emptyV); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); p = prog.water; common(p, t); gl.uniform1f(p.u.uLevel, S.level); gl.uniform1f(p.u.uLake, W.LAKE - .06); gl.uniform1f(p.u.uRain, S.rain); gl.bindVertexArray(waterV.v); gl.drawArrays(gl.TRIANGLES, 0, waterV.n);
   if (R.tiles && R.tiles.length) { gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); p = prog.tile; gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.uVP, false, R.VP); gl.bindVertexArray(tileV.v); gl.bindBuffer(gl.ARRAY_BUFFER, tileV.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(R.tiles), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, R.tiles.length / 7); gl.depthMask(true); }
+  if (R.ribs) { gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); p = prog.tile; gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.uVP, false, R.VP); gl.bindVertexArray(tileV.v); gl.bindBuffer(gl.ARRAY_BUFFER, tileV.b); R.ribs.forEach((a, i) => { if (!a.length) return; if (!i) gl.disable(gl.DEPTH_TEST); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, a.length / 7); if (!i) gl.enable(gl.DEPTH_TEST); }); gl.depthMask(true); }
   if (R.ghostOn) { gl.enable(gl.CULL_FACE); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); p = prog.city; cityUniforms(p, t); gl.uniform4f(p.u.uSel, 0, 0, 0, 0); const g = R.ghostOn; gl.uniform4f(p.u.uGhost, ...(g.ok ? [.55, .95, .6] : [1, .3, .22]), .8 + .1 * Math.sin(t * 5)); gl.uniform3f(p.u.uOrg, g.x, 0, g.z); gl.bindVertexArray(ghost.v); gl.drawElements(gl.TRIANGLES, ghost.n, gl.UNSIGNED_INT, 0); gl.disable(gl.CULL_FACE); }
   /* smoke, then glows */
   if (nA + nB) {
@@ -260,7 +261,20 @@ function draw(t, w, h, vis) {
 R.setGhost = o => { if (!o) { R.ghostOn = null; R.gKey = ''; return; } const k = o.k + o.f.w + o.f.r; if (k !== R.gKey) { R.gKey = k; const g = new X.Geo(4096); g.at(o.f.w / 2, 0, o.f.h / 2, 0); face(g, o.f.r); X.building(g, D.T[o.k], 1, 77, 1, 1, 1, D.B[D.T[o.k]].w, D.B[D.T[o.k]].h); fill(ghost, g); } R.ghostOn = { x: o.f.x, z: o.f.z, ok: o.f.ok }; };
 const face = (g, r) => { if (r & 1) { g.c = 0; g.s = r === 1 ? 1 : -1; } else { g.s = 0; g.c = r === 2 ? 1 : -1; } };
 /* Flat coloured plots for previews: [t, r,g,b,a] list */
-R.setTiles = list => {
+/* Ribbons show a road before it is built. L: points, hw: half width, c: colour, up: how high it flies along its length (0 to 1), dir: arrows */
+const ribbon = (a, x, r) => {
+  const L = W.resample(r.L, .28), n = L.length - 1, tot = Math.max(1, n) * .28, [cr, cg, cb] = r.c, al = r.a || .7; let p = null;
+  const y = (px, pz) => { const t = U.clamp(Math.floor(pz), 0, N - 1) * N + U.clamp(Math.floor(px), 0, N - 1); return W.wet(t) ? W.DECK + .06 : Math.max(W.H(px, pz), 0) + .045; };
+  for (let i = 0; i <= n; i++) {
+    const c = L[i], u = L[Math.max(0, i - 1)], v = L[Math.min(n, i + 1)], l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1, nx = -(v[1] - u[1]) / l * r.hw, nz = (v[0] - u[0]) / l * r.hw, g0 = y(c[0], c[1]), lift = r.up ? r.up(i / Math.max(1, n)) * W.FLY : 0, h = g0 + lift, q = [c[0] + nx, h, c[1] + nz, c[0] - nx, h, c[1] - nz, g0];
+    if (p && !(r.dash && i % 5 > 2)) { for (const [A, f] of [[a, al], [x, al * .38]]) for (const k of [[p, 0], [q, 0], [q, 3], [p, 0], [q, 3], [p, 3]]) A.push(k[0][k[1]], k[0][k[1] + 1], k[0][k[1] + 2], cr, cg, cb, f); if (lift > .05) for (const e of [0, 3]) for (const k of [[p, 1], [q, 1], [q, 0], [p, 1], [q, 0], [p, 0]]) a.push(k[0][e], k[1] ? k[0][1] : k[0][6], k[0][e + 2], cr, cg, cb, al * .32); }
+    if (r.dir && i % 6 === 3 && i < n) { const tx = (v[0] - u[0]) / l, tz = (v[1] - u[1]) / l; for (const k of [[-.1, 1], [.17, 0], [-.1, -1]]) a.push(c[0] + tx * k[0] + nx * .55 * k[1], h + .02, c[1] + tz * k[0] + nz * .55 * k[1], 1, 1, 1, .95); }
+    p = q;
+  }
+  return tot;
+};
+R.setTiles = (list, ribs) => {
+  R.ribs = null; if (ribs && ribs.length) { const a = [], x = []; for (const r of ribs) if (r.L.length > 1) ribbon(a, x, r); R.ribs = [x, a]; }
   if (!list) { R.tiles = null; return; } const a = []; for (const [t, r, g, b, al, k] of list) { const x = t % N, z = t / N | 0, e = k ? .02 : .05, w = W.wet(t) ? W.DECK + .06 : 0, y = (i, j) => Math.max(w, W.H(i, j) + .035); const p = [[x + e, z + 1 - e], [x + 1 - e, z + 1 - e], [x + 1 - e, z + e], [x + e, z + 1 - e], [x + 1 - e, z + e], [x + e, z + e]]; for (const q of p) a.push(q[0], y(q[0], q[1]), q[1], r, g, b, al); } R.tiles = a;
 };
 

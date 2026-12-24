@@ -24,6 +24,10 @@ jobs:
     steps:
       - name: Get the game
         uses: actions/checkout@v4
+      - name: Stamp this version, so browsers never mix old and new files
+        run: |
+          sed -i -E "s#(src|href)=\"(js/[a-z]+\.js|css/[a-z]+\.css)\"#\1=\"\2?v=${GITHUB_SHA::7}\"#g" index.html
+          test "$(grep -c "?v=${GITHUB_SHA::7}" index.html)" -eq "$(( $(ls js/*.js css/*.css | wc -l) ))"
       - name: Set up Pages
         uses: actions/configure-pages@v5
       - name: Pack it
