@@ -231,7 +231,7 @@ const rec = t => { if (act && !act.t.has(t)) act.t.set(t, LAY.map(k => W[k][t]))
 W.commit = (cost, keep) => { const a = act; act = null; if (!a) return null; a.cost = cost; if (keep !== false && (a.t.size || a.add.length || a.rem.length)) { W.stack.push(a); if (W.stack.length > 40) W.stack.shift(); } return a; };
 W.undo = () => {
   const a = W.stack.pop(); if (!a) return null;
-  for (const b of a.add) if (W.bt[b]) W.delB(b);
+  for (const [type, x, z] of a.add) { const b = W.bid[at(x, z)] - 1; if (b >= 0 && W.bt[b] === type && W.bx[b] === x && W.bz[b] === z) W.delB(b); }
   for (const [t, v] of a.t) { LAY.forEach((k, i) => { W[k][t] = v[i]; }); if (W.bid[t]) { if (W.road[t] || W.met[t]) W.delB(W.bid[t] - 1); else W.tree[t] = 0; } W.touchT(t, 2); }
   for (const s of a.rem) { let clash = 0; for (let j = 0; j < s[4]; j++) for (let i = 0; i < s[3]; i++) { const t = at(s[1] + i, s[2] + j); if (W.bid[t]) clash = W.bid[t]; } if (!clash) W.putB(s); }
   W.rev.road++; W.rev.zone++; W.rev.metro++; W.reaccess();
@@ -305,7 +305,7 @@ W.setTile = (k, t, v) => { rec(t); W[k][t] = v; W.touchT(t, 2); if (k === 'met')
 W.build = (id, f, lvl, state) => {
   for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) { const t = at(f.x + i, f.z + j); rec(t); W.zone[t] = 0; W.tree[t] = 0; }
   const b = W.addB(id, f.x, f.z, f.w, f.h, f.r, lvl || 1, U.h2(f.x * 7 + f.z, W.nb), state === undefined ? 1 : state);
-  if (b >= 0 && act) act.add.push(b);
+  if (b >= 0 && act) act.add.push([id, f.x, f.z]);
   W.reaccess();
   return b;
 };

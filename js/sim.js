@@ -164,10 +164,12 @@ function service(s) {
   for (let b = 0; b < W.nb; b++) if (W.bt[b] === 1 && W.bs[b] === 1) { pop += W.bo[b]; got += W.bo[b] * S.q(s, b); }
   S.cover[k] = pop ? got / pop : 0;
 }
+/* The building that serves plot a with service s. -1 when there is none, or when it was demolished a moment ago */
+const source = (s, a) => { if (a < 0 || S.svD[s][a] > 1000) return -1; const b = S.svS[s][a] - 1, d = b >= 0 ? B[W.bt[b]] : null; return d && d.svc === D.SVC[s] ? b : -1; };
 /* How well service s reaches building b, 0 to 1 */
 S.q = (s, b) => {
-  const a = W.ba[b]; if (a < 0) return 0; const d = S.svD[s][a]; if (d > 1000) return 0;
-  const r = ratio[S.svS[s][a] - 1]; return (d < 600 ? 1 : 1 - (d - 600) / 400 * .65) * (r > 1 ? 1 / r : 1);
+  const a = W.ba[b], src = source(s, a); if (src < 0) return 0;
+  const d = S.svD[s][a], r = ratio[src]; return (d < 600 ? 1 : 1 - (d - 600) / 400 * .65) * (r > 1 ? 1 / r : 1);
 };
 
 /* ---------- Power, with block-wise cuts when short ---------- */
@@ -303,9 +305,9 @@ const part = (o, k, v, t, fix) => { o.push({ k, v, t, fix }); };
 const sName = b => B[W.bt[b]].n;
 function svcPart(o, s, b, lo, hi, k, fixS, fixB, what) {
   const q = S.q(s, b), v = U.lerp(lo, hi, q) * k; if (Math.abs(v) < .4) return;
-  const a = W.ba[b], d = a < 0 ? 65535 : S.svD[s][a]; let t;
-  if (d > 1000) t = 'No ' + what + ' within reach';
-  else { const src = S.svS[s][a] - 1, r = ratio[src]; t = r > 1.05 ? sName(src) + ' is at ' + Math.round(r * 100) + '% load' : d > 600 ? what[0].toUpperCase() + what.slice(1) + ' is far, ' + Math.round(d / 1000 * B[W.bt[src]].reach) + ' min away' : 'Good ' + what; }
+  const a = W.ba[b], src = source(s, a), d = src < 0 ? 65535 : S.svD[s][a]; let t;
+  if (src < 0) t = 'No ' + what + ' within reach';
+  else { const r = ratio[src]; t = r > 1.05 ? sName(src) + ' is at ' + Math.round(r * 100) + '% load' : d > 600 ? what[0].toUpperCase() + what.slice(1) + ' is far, ' + Math.round(d / 1000 * B[W.bt[src]].reach) + ' min away' : 'Good ' + what; }
   part(o, D.SVC[s], v, t, v < 0 ? (S.pop > 1500 && S.open(B[ID[fixB]]) ? fixB : fixS) : null);
 }
 S.parts = b => {
@@ -340,7 +342,7 @@ S.feel = b => { let s = 52; for (const p of S.parts(b)) s += p.v; return U.clamp
 /* ---------- Growth ---------- */
 const cand = [null, [], [], []];
 function candidates() {
-  if (revs.cand === W.rev.zone * 7 + W.rev.road * 3 + W.rev.b) return; revs.cand = W.rev.zone * 7 + W.rev.road * 3 + W.rev.b;
+  const rv = W.rev.zone * 7 + W.rev.road * 3 + W.rev.metro * 5 + W.rev.b; if (revs.cand === rv) return; revs.cand = rv;
   cand[1] = []; cand[2] = []; cand[3] = [];
   for (let t = 0; t < T; t++) if (W.zone[t] && !W.bid[t] && W.canZone(t)) { const a = W.roadNear(t, 2); if (a >= 0) cand[W.zone[t]].push(t); }
 }
@@ -362,7 +364,7 @@ function grow() {
     let k = d * (.3 + Math.min(4, L.length * .012)); k = Math.floor(k) + (rnd() < k % 1 ? 1 : 0);
     while (k-- > 0 && L.length) {
       let i = Math.floor(rnd() * L.length); const j = Math.floor(rnd() * L.length), sc = q => S.val[L[q]] * (z === 3 ? -1 : 1) + W.road[Math.max(0, W.roadNear(L[q], 1))] * 6; if (sc(j) > sc(i)) i = j;
-      const t = L[i]; L[i] = L[L.length - 1]; L.pop(); if (W.bid[t] || !W.zone[t]) continue;
+      const t = L[i]; L[i] = L[L.length - 1]; L.pop(); if (!W.zone[t] || !W.canZone(t)) continue;
       const lv = S.val[t] > 34 && roadCls(t) > 1 && rnd() < .5 ? 2 : 1, b = W.addB(z, t % N, t / N | 0, 1, 1, 2, lv, Math.floor(rnd() * 65536), 0);
       if (b >= 0) { S.gen[b]++; newAcc = 1; S.logB(b); }
     }
@@ -423,7 +425,7 @@ function turn(b) {
 S.gone = b => { S.gen[b]++; S.logDel(b); W.delB(b); };
 S.gone0 = b => { W.touch(W.bx[b], W.bz[b], 1); };
 function burn(b) {
-  W.bq[b]++; const a = W.ba[b], d = a < 0 ? 65535 : S.svD[4][a], src = d <= 1000 ? S.svS[4][a] - 1 : -1, hrs = W.bq[b] * UH, eta = src >= 0 ? 1.5 + d / 1000 * B[W.bt[src]].reach / 9 : 99;
+  W.bq[b]++; const a = W.ba[b], src = source(4, a), d = src < 0 ? 65535 : S.svD[4][a], hrs = W.bq[b] * UH, eta = src >= 0 ? 1.5 + d / 1000 * B[W.bt[src]].reach / 9 : 99;
   if (hrs > eta) { W.bs[b] = 1; W.bq[b] = 0; W.bm[b] = Math.max(20, W.bm[b] - 12); W.touch(W.bx[b], W.bz[b], 1); S.note('good', 'Fire put out', 'The engine reached in time', { b }); }
   else if (hrs > 6) { W.bs[b] = 4; W.bq[b] = 0; W.bo[b] = 0; W.be[b] = 0; W.touch(W.bx[b], W.bz[b], 1); S.note('bad', 'A building burned down', src < 0 ? 'No fire station within reach of ' + W.addr(W.bz[b] * N + W.bx[b]) : 'Traffic held the engine up', { b, fix: 'fire' }); }
 }
