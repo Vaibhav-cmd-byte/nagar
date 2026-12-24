@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 const PKG = 'com.nagar.game', nap = ms => new Promise(r => setTimeout(r, ms)), L = []; let bad = 0; mkdirSync('seen', { recursive: true });
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8 }), sh = c => { try { return adb('shell', c); } catch (e) { return String(e.stdout || ''); } };
 const note = s => { L.push(s); console.log(s); writeFileSync('seen/report.txt', L.join('\n') + '\n'); };
-const ok = (name, v, x = '') => { if (!v) bad++; note((v ? 'ok     ' : 'WRONG  ') + name + (x === '' ? '' : '   ' + (typeof x === 'string' ? x : JSON.stringify(x)).slice(0, 400))); };
+const ok = (name, v, x = '') => { if (!v) bad++; note((v ? 'ok     ' : 'WRONG  ') + name + (x === '' ? '' : '   ' + (typeof x === 'string' ? x : JSON.stringify(x)).slice(0, 1500))); };
 const shot = n => { const f = 'seen/' + n; writeFileSync(f + '.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 })); try { execFileSync('convert', [f + '.png', '-quality', '82', f + '.jpg']); execFileSync('rm', [f + '.png']); } catch (e) { } };
 const top = () => (/(?:topResumedActivity|mResumedActivity)[^\n]*/.exec(sh('dumpsys activity activities')) || [''])[0].trim();
 
@@ -32,11 +32,11 @@ const stop = async p => { p.close(); sh('am force-stop ' + PKG); await nap(1500)
 const wide = v => { sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation ' + v); };
 
 try {
-  sh('wm size 720x1560'); sh('wm density 320'); wide(0); sh('echo "_ --ignore-gpu-blocklist" > /data/local/tmp/webview-command-line'); note('Android ' + sh('getprop ro.build.version.release').trim() + ', web view ' + ((/versionName=(\S+)/.exec(sh('dumpsys package com.google.android.webview')) || [])[1] || '?'));
+  sh('settings put secure immersive_mode_confirmations confirmed'); sh('wm size 720x1560'); sh('wm density 320'); wide(0); sh('echo "_ --ignore-gpu-blocklist" > /data/local/tmp/webview-command-line'); note('Android ' + sh('getprop ro.build.version.release').trim() + ', web view ' + ((/versionName=(\S+)/.exec(sh('dumpsys package com.google.android.webview')) || [])[1] || '?'));
   adb('install', '-r', 'android/app/build/outputs/apk/debug/app-debug.apk');
 
   let p = await start(); await nap(4000); shot('1-title');
-  ok('the game starts and can draw', !await p.run('G.err || 0'), await p.run('navigator.userAgent')); ok('it runs under its web address', await p.run('location.href + isSecureContext') === 'https://vaibhav-cmd-byte.github.io/nagar/true', await p.run('location.href'));
+  ok('the game starts and can draw', !await p.run('G.err || 0'), await p.run("(() => { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return 'no WebGL 2. ' + (G.err || ''); const d = g.getExtension('WEBGL_debug_renderer_info'); return [G.err || 'no error', g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER), g.getParameter(g.VERSION), 'uniforms ' + g.getParameter(g.MAX_FRAGMENT_UNIFORM_VECTORS) + '/' + g.getParameter(g.MAX_VERTEX_UNIFORM_VECTORS), 'varyings ' + g.getParameter(g.MAX_VARYING_VECTORS), 'textures ' + g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS), 'samples ' + g.getParameter(g.MAX_SAMPLES)].join(' | '); })()")); ok('it runs under its web address', await p.run('location.href + isSecureContext') === 'https://vaibhav-cmd-byte.github.io/nagar/true', await p.run('location.href'));
   ok('the app part is on', await p.run('!!G.App && NagarApp.version() > 0'), 'version ' + await p.run('NagarApp.version()')); ok('it knows when it was made', await p.run('G.Store.built > 1.7e9')); ok('the save server answers the app', await p.until('G.Cloud && G.Cloud.up', 30));
   ok('the typefaces come from the app', await p.run("Promise.all(['600 20px Khand', '500 20px Hind'].map(f => document.fonts.load(f, 'A\\u0928'))).then(a => a.every(l => l.length > 0) && !performance.getEntriesByType('resource').some(e => /gstatic|googleapis/.test(e.name)))"));
   ok('the whole screen is used', await p.run('innerWidth >= 359 && innerHeight >= 779'), await p.run("innerWidth + ' x ' + innerHeight"));
