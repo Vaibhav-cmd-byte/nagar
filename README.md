@@ -38,7 +38,7 @@ Tap any road, then **Who uses it?** to see where its traffic lives and works.
 ## Running the city
 
 - **Mohalla rules** (menu): ban lorries, allow a night bazaar, keep buildings low and more, one locality at a time.
-- **Service budgets** (City office): spend more or less on water, clinics, schools, police, fire, cleaning and transport.
+- **Service budgets** (tap the money panel at the top left): spend more or less on water, clinics, schools, police, fire, cleaning and transport.
 
 ## Run it locally
 
