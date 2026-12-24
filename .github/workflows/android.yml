@@ -62,29 +62,14 @@ jobs:
           for f in $(git ls-files js css icons) index.html fonts/fonts.css; do grep -q "assets/game/$f" files.txt || { echo "Missing in the app: $f"; exit 1; }; done
           ls -la Nagar.apk
 
-      - name: Let a pretend phone run
+      - name: Hand it to the pretend phones
         if: github.ref != 'refs/heads/main'
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Play on it
-        if: github.ref != 'refs/heads/main'
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: actions/upload-artifact@v4
         with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          script: npm i --silent --no-save ws && node android/test/try.mjs
-      - name: Keep what it saw
-        if: always() && github.ref != 'refs/heads/main'
-        run: |
-          mkdir -p seen && cp Nagar.apk seen/ 2>/dev/null || true
-          cd seen && git init -q -b try-android-seen && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -q -m "What the pretend phone saw" --allow-empty
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" try-android-seen
+          name: app
+          path: |
+            Nagar.apk
+            android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish
         if: github.ref == 'refs/heads/main'
@@ -93,3 +78,41 @@ jobs:
         run: |
           gh release create "v1.0.${{ github.run_number }}" Nagar.apk --target "$GITHUB_SHA" --latest --title "Nagar 1.0.${{ github.run_number }}" \
             --notes "Download Nagar.apk on an Android phone (Android 8 or later) and open it to install. A new version installs over the old one and keeps your cities."
+
+  try:
+    needs: apk
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: Let a pretend phone run
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Play on it
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.api == 36 && 'google_apis' || 'default' }}
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: npm i --silent --no-save ws && node android/test/try.mjs
+      - name: Keep what it saw
+        if: always()
+        run: |
+          mkdir -p seen && cp Nagar.apk seen/
+          cd seen && git init -q -b seen && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -q -m "What the pretend phone saw"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" seen:try-android-seen-${{ matrix.api }}

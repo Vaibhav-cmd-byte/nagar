@@ -32,16 +32,16 @@ const stop = async p => { p.close(); sh('am force-stop ' + PKG); await nap(1500)
 const wide = v => { sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation ' + v); };
 
 try {
-  sh('settings put secure immersive_mode_confirmations confirmed'); sh('wm size 720x1560'); sh('wm density 320'); wide(0); sh('echo "_ --ignore-gpu-blocklist" > /data/local/tmp/webview-command-line'); note('Android ' + sh('getprop ro.build.version.release').trim() + ', web view ' + ((/versionName=(\S+)/.exec(sh('dumpsys package com.google.android.webview')) || [])[1] || '?'));
+  sh('settings put secure immersive_mode_confirmations confirmed'); sh('settings put global hide_error_dialogs 1'); sh('wm size 720x1560'); sh('wm density 320'); wide(0); sh('echo "_ --ignore-gpu-blocklist" > /data/local/tmp/webview-command-line'); note('Android ' + sh('getprop ro.build.version.release').trim() + ', web view ' + ((/versionName=(\S+)/.exec(sh('dumpsys package com.google.android.webview') + sh('dumpsys package com.android.webview')) || [])[1] || '?'));
   adb('install', '-r', 'android/app/build/outputs/apk/debug/app-debug.apk');
 
-  let p = await start(); await nap(4000); shot('1-title');
+  let p = await start(); await p.run('G.Store.opt.q = 0; G.Store.keep(); G.applyOpt(); 0'); await nap(4000); shot('1-title');      // drawing on a processor is slow, so use the lowest quality
   ok('the game starts and can draw', !await p.run('G.err || 0'), await p.run("(() => { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return 'no WebGL 2. ' + (G.err || ''); const d = g.getExtension('WEBGL_debug_renderer_info'); return [G.err || 'no error', g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER), g.getParameter(g.VERSION), 'uniforms ' + g.getParameter(g.MAX_FRAGMENT_UNIFORM_VECTORS) + '/' + g.getParameter(g.MAX_VERTEX_UNIFORM_VECTORS), 'varyings ' + g.getParameter(g.MAX_VARYING_VECTORS), 'textures ' + g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS), 'samples ' + g.getParameter(g.MAX_SAMPLES)].join(' | '); })()")); ok('it runs under its web address', await p.run('location.href + isSecureContext') === 'https://vaibhav-cmd-byte.github.io/nagar/true', await p.run('location.href'));
   ok('the app part is on', await p.run('!!G.App && NagarApp.version() > 0'), 'version ' + await p.run('NagarApp.version()')); ok('it knows when it was made', await p.run('G.Store.built > 1.7e9')); ok('the save server answers the app', await p.until('G.Cloud && G.Cloud.up', 30));
   ok('the typefaces come from the app', await p.run("Promise.all(['600 20px Khand', '500 20px Hind'].map(f => document.fonts.load(f, 'A\\u0928'))).then(a => a.every(l => l.length > 0) && !performance.getEntriesByType('resource').some(e => /gstatic|googleapis/.test(e.name)))"));
   ok('the whole screen is used', await p.run('innerWidth >= 359 && innerHeight >= 779'), await p.run("innerWidth + ' x ' + innerHeight"));
 
-  await p.run("document.querySelector('[data-act=\"start:old\"]').click()"); ok('a city opens', await p.until('!G.UI.onTitle', 120)); await nap(3000); await p.run("document.getElementById('card').hidden = true; G.S.money = 1234567; 0"); await nap(3000); shot('2-play');
+  await p.run("document.querySelector('[data-act=\"start:old\"]').click()"); ok('a city opens', await p.until('!G.UI.onTitle', 120)); await nap(3000); await p.run("document.getElementById('card').hidden = true; G.S.money = 1234567; 0"); shot('2-play-a'); await nap(4000); shot('2-play-b'); await nap(6000); shot('2-play-c'); await p.run('G.freeze = true');
   await p.run('(() => { const r = Date.now.bind(Date); Date.now = () => r() + 130000; G.Store.save("auto"); })()'); ok('it gets an online copy and a save code', await p.until("JSON.parse(localStorage.getItem('nagar1.cloud') || '{}').at > 0", 40), await p.run("(JSON.parse(localStorage.getItem('nagar1.cloud') || '{}').c || '').length + ' letters'"));
   await p.run('G.UI.saves()'); await nap(2500); shot('3-saves');
 
@@ -50,11 +50,11 @@ try {
   if (kb) await back(); await p.run('document.activeElement.blur()');
 
   ok('back closes the open sheet', await p.run("!document.getElementById('sheet').hidden") && (await back(), await p.run("document.getElementById('sheet').hidden")) && top().includes(PKG), top());
-  await p.run("G.UI.pick('sadak')"); await back(); ok('back puts the tool away', !await p.run('G.UI.tool') && top().includes(PKG));
-  await p.run('G.freeze = true; G.S.money = 7654321; globalThis.mark = 5; 0'); await back(); await nap(1500); ok('back with nothing open leaves the app', !top().includes(PKG), top()); ok('leaving saved the city', await p.run("Math.round(G.Store.read('auto').S.money)") === 7654321 && await p.run('document.hidden'), await p.run("G.Store.read('auto').S.money + ' ' + document.hidden"));
+  await p.run("document.getElementById('card').hidden = true; G.UI.pick('sadak')"); await back(); ok('back puts the tool away', !await p.run('G.UI.tool') && top().includes(PKG));
+  await p.run('G.freeze = true; G.S.money = 7654321; globalThis.mark = 5; 0'); await p.run("document.getElementById('card').hidden = true"); await back(); await nap(1500); ok('back with nothing open leaves the app', !top().includes(PKG), top()); ok('leaving saved the city', await p.run("Math.round(G.Store.read('auto').S.money)") === 7654321 && await p.run('document.hidden'), await p.run("G.Store.read('auto').S.money + ' ' + document.hidden"));
   sh('am start -W -n ' + PKG + '/.MainActivity'); await nap(2000); ok('coming back finds the same city', await p.run('mark') === 5 && !await p.run('document.hidden')); await p.run('G.freeze = false');
 
-  wide(1); await nap(6000); shot('5-wide'); ok('turning the phone keeps the city', await p.run('mark') === 5 && await p.run('innerWidth > innerHeight'), await p.run("innerWidth + ' x ' + innerHeight")); wide(0); await nap(4000);
+  wide(1); await nap(9000); shot('5-wide'); await p.run('G.freeze = true'); ok('turning the phone keeps the city', await p.run('mark') === 5 && await p.run('innerWidth > innerHeight'), await p.run("innerWidth + ' x ' + innerHeight")); wide(0); await nap(4000);
   await p.run('G.UI.photo()'); await nap(1500); await p.run("G.UI.run('snap')"); await p.until("document.getElementById('shS') && !document.getElementById('shS').hidden", 40); await p.run("document.getElementById('shS').click()"); ok('a photo goes to the gallery', await p.until("/gallery/.test(document.getElementById('shM').textContent)", 20), sh('ls -la /sdcard/Pictures/Nagar').trim().split('\n').pop()); shot('6-photo'); await back(); await back(); ok('back closes the photo', await p.run("!document.getElementById('shot') && document.getElementById('photo').hidden"));
   await p.run("G.freeze = true; navigator.share({ text: 'My Nagar save code: TEST', url: 'https://example.com' })"); await nap(4000); ok('sharing opens the phone\u2019s own list', !top().includes(PKG) && /hooser|esolver/.test(top()), top()); shot('7-share'); await back(); await nap(1000);
 
@@ -63,6 +63,6 @@ try {
 
   ok('the online test copy is deleted again', await p.run("(async () => { const c = JSON.parse(localStorage.getItem('nagar1.cloud')).c; for (let i = 0; i < 10; i++) { try { const r = await fetch('https://nagar-saves.vaibhavsinghthakur27.workers.dev/v1/drop', { method: 'POST', body: JSON.stringify({ c }) + '\\n' }); return r.status === 200; } catch (e) { await new Promise(r => setTimeout(r, 3000)); } } return false; })()"));
   p.send('Page.crash'); await nap(6000); p = await page(); ok('when Android stops the game, it starts again', await p.until("globalThis.G && G.UI && document.querySelector('#starts .start')", 120)); 
-  const crash = sh('logcat -d -b crash').split('\n').filter(l => l.includes(PKG)); ok('the app never crashed', !crash.length, crash.slice(0, 6).join(' | '));
+  note('       slow moments (not crashes, this phone draws on a processor): ' + (sh('logcat -d').match(/ANR in com\.nagar\.game/g) || []).length); const crash = sh('logcat -d -b crash').split('\n').filter(l => l.includes(PKG)); ok('the app never crashed', !crash.length, crash.slice(0, 6).join(' | '));
 } catch (e) { bad++; note('STOPPED ' + e.message); try { shot('0-stopped'); } catch (x) { } note(sh('logcat -d -t 400').split('\n').filter(l => /nagar|chromium|AndroidRuntime|WebView/i.test(l)).slice(-60).join('\n')); }
 note(bad ? bad + ' wrong' : 'All good'); process.exit(bad ? 1 : 0);
