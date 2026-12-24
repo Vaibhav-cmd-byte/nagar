@@ -1,0 +1,95 @@
+# Builds Nagar.apk after every change to the game and puts it on the Releases page.
+# Push to a branch called try-android to build it and play it on a pretend phone first. Nothing is published from there.
+name: Build Android app
+
+on:
+  push:
+    branches: [main, try-android]
+    paths: ['index.html', 'js/**', 'css/**', 'icons/**', 'android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the game
+        uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Cities that people are playing must still open
+        run: node tests/saves.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Note the version, and pack the typefaces so they show without internet
+        run: |
+          sed -i "s/name=\"built\" content=\"0\"/name=\"built\" content=\"$(git log -1 --format=%ct)\"/" index.html
+          grep -qE 'name="built" content="[1-9][0-9]{9}"' index.html
+          npm pack --silent @fontsource/hind@5 @fontsource/khand@5
+          mkdir -p fonts/files
+          for f in hind khand; do
+            mkdir -p "$RUNNER_TEMP/$f" && tar -xzf fontsource-$f-*.tgz -C "$RUNNER_TEMP/$f" --strip-components=1
+          done
+          for w in 400 500 600; do cat "$RUNNER_TEMP/hind/$w.css"; cp "$RUNNER_TEMP"/hind/files/hind-*-$w-normal.woff2 fonts/files/; done >> fonts/fonts.css
+          for w in 500 600 700; do cat "$RUNNER_TEMP/khand/$w.css"; cp "$RUNNER_TEMP"/khand/files/khand-*-$w-normal.woff2 fonts/files/; done >> fonts/fonts.css
+          sed -i -E 's/, url\([^)]*\.woff\) format\(.woff.\)//g' fonts/fonts.css
+          sed -i -E '/fonts\.gstatic\.com|rel="preconnect" href="https:\/\/fonts/d; s#href="https://fonts\.googleapis\.com/[^"]*"#href="fonts/fonts.css"#' index.html
+          grep -q 'href="fonts/fonts.css"' index.html
+          ! grep -q 'googleapis' index.html
+          for u in $(grep -oE 'files/[a-z0-9-]+\.woff2' fonts/fonts.css); do test -s "fonts/$u"; done
+          ls fonts/files | wc -l
+      - name: Build
+        run: |
+          for i in 1 2 3; do gradle -p android --no-daemon assembleRelease ${{ github.ref != 'refs/heads/main' && 'assembleDebug' || '' }} && break; echo "Try $i failed"; sleep $((i * 20)); done
+          cp android/app/build/outputs/apk/release/app-release.apk Nagar.apk
+          T=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          # one fixed key, so updates install over the old app and keep the cities
+          "$T/apksigner" verify --print-certs Nagar.apk | tee certs.txt
+          grep -qi "24976260181ef5a101a55db08ab3d80bd69f462930ce1e2ac4bda5e8ae0e3602" certs.txt
+          unzip -l Nagar.apk > files.txt
+          for f in $(git ls-files js css icons) index.html fonts/fonts.css; do grep -q "assets/game/$f" files.txt || { echo "Missing in the app: $f"; exit 1; }; done
+          ls -la Nagar.apk
+
+      - name: Let a pretend phone run
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Play on it
+        if: github.ref != 'refs/heads/main'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: npm i --silent --no-save ws && node android/test/try.mjs
+      - name: Keep what it saw
+        if: always() && github.ref != 'refs/heads/main'
+        run: |
+          mkdir -p seen && cp Nagar.apk seen/ 2>/dev/null || true
+          cd seen && git init -q -b try-android-seen && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -q -m "What the pretend phone saw" --allow-empty
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" try-android-seen
+
+      - name: Publish
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" Nagar.apk --target "$GITHUB_SHA" --latest --title "Nagar 1.0.${{ github.run_number }}" \
+            --notes "Download Nagar.apk on an Android phone (Android 8 or later) and open it to install. A new version installs over the old one and keeps your cities."

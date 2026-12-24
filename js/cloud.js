@@ -33,7 +33,7 @@ const call = async (what, meta, data, leaving) => {
     const x = await r.text(), i = x.indexOf('\n'), o = JSON.parse(i < 0 ? x : x.slice(0, i)); o.status = r.status; o.data = i < 0 ? '' : x.slice(i + 1); C.up = true; return o;
   } catch (e) { return null; } finally { clearTimeout(t); }
 };
-const fetchCity = async (c, k) => { const r = await call('load', { c, slot: k }); return r && r.status === 200 && St.check(r.data) ? r : null; };
+const fetchCity = async (c, k) => { const r = await call('load', { c, slot: k }), o = r && r.status === 200 && St.check(r.data); if (!o) return null; r.newer = St.tooNew(o); return r; };
 
 /* ---------- Phone to cloud ---------- */
 const push = async (k, leaving) => {
@@ -69,7 +69,7 @@ const merge = async slots => {
     if (q && q.rev !== rev(m, k) && here && mine(m, k, q)) agree(k, q.rev, q.ck);
     if (!q) { if (here) { delete m.s[k]; keep(m); go(k); } }
     else if (q.rev === rev(me(), k) && here) { if (dirty(me(), k)) go(k); }
-    else if (!here || !dirty(m, k)) { const r = await fetchCity(m.c, k); if (!r || me().c !== m.c || k === 'auto' && !UI.onTitle) continue; St.write(k, r.data); agree(k, r.rev, ck(r.data)); got = true; }      // once play has begun, only the player may swap the city
+    else if (!here || !dirty(m, k)) { const r = await fetchCity(m.c, k); if (!r || me().c !== m.c || k === 'auto' && !UI.onTitle) continue; if (r.newer) { G.newer(); continue; } St.write(k, r.data); agree(k, r.rev, ck(r.data)); got = true; }      // once play has begun, only the player may swap the city
     else clash(k, Object.assign({ slots }, q));
   }
   if (got && UI.onTitle) G.starts(); if (got && UI.sheetKey === 'saves') UI.refresh();
@@ -96,6 +96,7 @@ const clash = (k, q) => {
 const pick = async there => {
   const { k, q, free } = C.ask, c = me().c, old = St.raw(k); $('card').hidden = true; let r = null;
   if (there || free) { r = await fetchCity(c, k); if (!r || me().c !== c) { C.ask = null; answered(); return UI.toast('info', 'No internet right now', 'Nothing changed. You will be asked again.'); } }
+  if (there && r.newer) { C.ask = null; answered(); return G.newer(); }
   if (there) { if (free && old) St.write(free, old); St.write(k, r.data); agree(k, r.rev, ck(r.data)); }
   else { if (free) St.write(free, r.data); agree(k, r ? r.rev : q.rev, ''); }
   C.ask = null; answered(); if (free) go(free); go(k);
@@ -118,6 +119,7 @@ const link = async t => {
 const join = async () => {
   const { c, list, plan } = C.pend, got = {}; answered();
   for (const k of St.SLOTS) if (list[k]) { got[k] = await fetchCity(c, k); if (!got[k]) return UI.toast('info', 'The city did not arrive', 'Nothing changed on this phone. Try again in a moment.'); }      // all of it first, then change this phone
+  if (Object.values(got).some(r => r.newer)) return G.newer();
   for (const k in plan) if (plan[k]) St.write(plan[k], St.raw(k));
   const m = { c, on: 1, at: 0, kept: 1, n: 1, s: {} }; for (const k in got) { St.write(k, got[k].data); m.s[k] = [got[k].rev, ck(got[k].data), []]; m.at = Math.max(m.at, got[k].at); } keep(m); C.typed = ''; C.err = '';
   for (const k of St.SLOTS) if (dirty(m, k)) go(k);

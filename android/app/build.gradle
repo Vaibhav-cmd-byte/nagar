@@ -1,0 +1,39 @@
+plugins { id 'com.android.application' }
+
+// The app is the web game itself, packed inside, so it opens without internet
+def packed = layout.buildDirectory.dir('packed').get().asFile
+def packGame = tasks.register('packGame', Sync) {
+    from(rootProject.file('..')) { include 'index.html', 'manifest.webmanifest', 'js/**', 'css/**', 'icons/**', 'fonts/**' }
+    into new File(packed, 'game')
+}
+
+android {
+    namespace 'com.nagar.game'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.nagar.game'
+        minSdk 26
+        targetSdk 36
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '1'}"
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        // One fixed key for every build, so a new version installs over the old one and keeps the cities.
+        // It is public, which is fine for sharing an APK. A Play Store release needs its own private key.
+        nagar {
+            storeFile rootProject.file('nagar-debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.nagar }
+        release { signingConfig signingConfigs.nagar; minifyEnabled false }
+    }
+    sourceSets { main { assets.srcDirs += [packed] } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false }
+}
+tasks.named('preBuild') { dependsOn packGame }
