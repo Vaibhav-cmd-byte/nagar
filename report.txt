@@ -1,0 +1,20 @@
+Android 16, web view 133.0.6943.137
+ok     the game starts and can draw   no error | Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) | WebGL 2.0 (OpenGL ES 3.0 Chromium) | uniforms 4096/4096 | varyings 31 | textures 16 | samples 4
+ok     it runs under its web address   https://vaibhav-cmd-byte.github.io/nagar/
+ok     the app part is on   version 4
+ok     it knows when it was made
+ok     the save server answers the app
+ok     the typefaces come from the app
+ok     the whole screen is used   360 x 780
+ok     a city opens
+ok     it gets an online copy and a save code   12 letters
+ok     the code box stays above the keyboard   {"box":481,"room":481,"focus":"cc","tall":780,"keyboard":true}
+ok     back closes the open sheet   topResumedActivity=ActivityRecord{188129016 u0 com.nagar.game/.MainActivity t7}
+ok     back puts the tool away
+ok     back with nothing open leaves the app   topResumedActivity=ActivityRecord{150208535 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t6}
+ok     leaving saved the city   7654321 true
+ok     coming back finds the same city
+ok     turning the phone keeps the city   780 x 360
+ok     a photo goes to the gallery   -rwxrwx--- 1 u0_a210 media_rw 875385 2026-12-24 16:02 nagar-1798128291520.jpg
+ok     back closes the photo
+ok     sharing opens the phone’s own list   topResumedActivity=ActivityRecord{21813711 u0 com.android.intentresolver/.ChooserActivityLauncher t7}
