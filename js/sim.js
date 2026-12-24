@@ -602,6 +602,13 @@ S.refresh = () => { networks(); candidates(); };
 
 /* ---------- Saving ---------- */
 const KEEP = ['mode', 'name', 't', 'money', 'loan', 'free', 'tax', 'mood', 'river', 'sev', 'rain', 'rainT', 'rainLeft', 'done', 'gi', 'mods', 'hist', 'evLast', 'evSeen', 'rank', 'lastNet', 'whistle', 'best', 'seed', 'lost', 'won', 'feed', 'rules', 'fund', 'ride'];
-S.save = () => { const o = { v: 1 }; for (const k of KEEP) o[k] = S[k]; o.log = U.b64(Uint8Array.from(S.log)); return o; };
-S.restore = o => { S.reset(o); for (const k of KEEP) if (o[k] !== undefined) S[k] = o[k]; S.log = o.log ? Array.from(U.unb64(o.log)) : []; S.msgN = 0; S.feed.forEach(f => { S.msgN = Math.max(S.msgN, f.i || 0); }); };
+/* Goals and mohalla rules are kept by name as well as by number, so adding, moving or removing some in data.js puts nobody on the wrong one */
+S.save = () => { const o = { v: 1 }; for (const k of KEEP) o[k] = S[k]; o.goals = D.GOALS.slice(0, S.gi).map(g => g.k); o.ruleK = D.RULES.map(r => r.k); o.log = U.b64(Uint8Array.from(S.log)); return o; };
+S.restore = o => {
+  S.reset(o); const fresh = S.rules;
+  for (const k of KEEP) if (o[k] !== undefined) S[k] = k === 'done' || k === 'tax' || k === 'fund' ? Object.assign(S[k], o[k]) : o[k];
+  if (o.goals) S.gi = o.goals.reduce((a, k) => Math.max(a, D.GOALS.findIndex(g => g.k === k) + 1), 0);
+  S.rules = fresh.map((_, l) => (o.ruleK || []).reduce((a, k, i) => (o.rules || [])[l] >> i & 1 && RB[k] !== undefined ? a | 1 << RB[k] : a, 0));
+  S.log = o.log ? Array.from(U.unb64(o.log)) : []; S.msgN = 0; S.feed.forEach(f => { S.msgN = Math.max(S.msgN, f.i || 0); });
+};
 })();

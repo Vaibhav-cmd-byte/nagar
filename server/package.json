@@ -1,0 +1,9 @@
+{
+  "name": "nagar-saves",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/api.mjs",
+    "deploy": "wrangler deploy"
+  }
+}

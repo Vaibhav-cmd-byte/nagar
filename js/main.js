@@ -23,9 +23,12 @@ function loop(now) {
       S.ev.until = Math.max(S.ev.until, S.t + 12); if ($('card').hidden && !UI.tool && !UI.lapsing && $('photo').hidden && now - touched > ($('sheet').hidden ? 900 : 8000)) { S.ev.shown = 1; UI.card(); }
     } }
   tSlow += dt; if (tSlow > 1.1 && !UI.onTitle) { tSlow = 0; UI.refresh(); if (UI.view) { UI.paint(); UI.legend(UI.autoView && !UI.tool); } if (!$('shelf').hidden) refreshPrices(); }
-  if (!UI.onTitle && !UI.paused) { tSave += dt; if (tSave > 45) { tSave = 0; Store.save('auto'); } }
+  if (!UI.onTitle && !UI.paused) { tSave += dt; if (tSave > 45) { tSave = 0; if (!Store.save('auto')) noRoom(); } }
   G.adapt(raw, dt, want);
 }
+/* The browser refused to keep the city. Say so once, before hours of play are lost. */
+let warned = false;
+const noRoom = () => { if (warned || !$('card').hidden) return; warned = true; UI.ask('Your city is not being saved', 'This browser has no space left for it. Open Save and load to keep a copy of the city somewhere else.', [['saves', 'Open Save and load', 'sun'], ['cardx', 'Later', 'line']]); };
 /* Keep it smooth: change resolution first, then quality. */
 const pace = G.pace = { ft: 16, slow: 0, fast: 0, capped: false, probe: null };
 G.adapt = (raw, dt, want) => {
@@ -48,11 +51,23 @@ G.title = () => {
   G.preset({ quick: 1 }); S.t = 8; S.mods = []; S.fog = S.rain = 0; S.level = -.25; A.reset(); R.newMap(); Object.assign(R.cam, { x: 71, z: 54, d: innerWidth < innerHeight ? 30 : 27, yaw: .55, pitch: .56 }); G.tHour = 16.4; S.river = 58; showStarts();
 };
 const st = (a, t, x, c, i) => '<button type="button" class="start ' + (c || '') + '" data-act="' + a + '"><b>' + t + '</b><span>' + x + '</span>' + (i ? UI.ic(i) : '') + '</button>';
-const showStarts = () => { const p = Store.peek('auto'); $('starts').innerHTML = (p ? st('load:auto', 'Continue', U.esc(p.name) + ', ' + U.num(p.pop) + ' people, ' + D.MONTHS[p.m] + ' ' + p.y, 'main', 'go') + st('start:fresh', 'Start with empty land', 'One railway station, one highway, the Ganga', '', 'go') : st('start:fresh', 'Start with empty land', 'One railway station, one highway, the Ganga', 'main', 'go')) + st('start:old', 'Fix Purana Kanpur', 'Take over 25,000 people, daily jams and a black river', '', 'go') + '<div class="pair">' + st('start:random', 'Random land', 'A new river and map') + st('start:free', 'Free build', 'No money limits') + '</div><div class="pair">' + st('saves', 'Load a city', 'Slots and codes') + st('settings', 'Settings', 'Picture and sound') + '</div>'; };
+const showStarts = G.starts = () => { const p = Store.peek('auto'); $('starts').innerHTML = (p ? st('load:auto', 'Continue', U.esc(p.name) + ', ' + U.num(p.pop) + ' people, ' + D.MONTHS[p.m] + ' ' + p.y, 'main', 'go') + st('start:fresh', 'Start with empty land', 'One railway station, one highway, the Ganga', '', 'go') : st('start:fresh', 'Start with empty land', 'One railway station, one highway, the Ganga', 'main', 'go')) + st('start:old', 'Fix Purana Kanpur', 'Take over 25,000 people, daily jams and a black river', '', 'go') + '<div class="pair">' + st('start:random', 'Random land', 'A new river and map') + st('start:free', 'Free build', 'No money limits') + '</div><div class="pair">' + st('saves', 'Load a city', p ? 'Slots and codes' : 'Have a save code?') + st('settings', 'Settings', 'Picture and sound') + '</div>'; };
 G.start = k => { if (Store.peek('auto') && !G.sure) { G.sure = k; return UI.ask('Start a new city?', 'The autosave will be replaced. Cities in slots 1 to 3 stay safe.', [['start:' + k, 'Start new', 'sun'], ['cardx', 'Go back', 'line']]); } G.sure = null; $('card').hidden = true;
   G.begin(() => { const seed = Date.now() % 1e6 | 0; if (k === 'old') G.preset(); else { const m = k === 'random' ? W.randomMap(seed) : D.KANPUR; W.makeMap(m); S.reset({ mode: k === 'free' ? 'free' : 'fresh', name: k === 'random' ? 'Naya Nagar' : 'Kanpur', seed: seed || 1 }); S.refresh(); S.settle(1); } const c = W.map.station; Object.assign(R.cam, { x: k === 'old' ? 66 : c[0] - 2, z: k === 'old' ? 56 : c[1] - 2, d: k === 'old' ? 40 : 30, yaw: .62 }); }, k); };
+/* Opens a slot. On the title screen it first gives the cloud a moment to bring in a newer city from another phone. */
+G.load = slot => { const w = slot === 'auto' && UI.onTitle && G.Cloud && G.Cloud.wait; if (w) return w.then(() => { if (UI.onTitle && $('card').hidden) G.load(slot); }); return G.open(Store.copies(slot).map(Store.check)); };
+/* Opens the first of these saves that works, and leaves the running city alone if none does */
+G.open = L => {
+  const back = UI.onTitle ? null : Store.pack();
+  for (const o of L) {
+    if (o.v > Store.V) return UI.toast('info', 'This city needs the newest Nagar', 'Close this page, open it again, then load the city.');
+    let gone = 0; try { G.begin(() => { gone = Store.apply(o); }); } catch (e) { console.error(e); continue; }
+    if (gone) UI.toast('info', gone === 1 ? 'One building is gone' : U.num(gone) + ' buildings are gone', 'This version of the game no longer has them. The land is free again.'); return true;
+  }
+  if (back) G.begin(() => Store.apply(Store.check(back))); else G.title(); UI.toast('bad', 'This city could not be opened', 'Its save is damaged.'); return false;
+};
 G.begin = (fn, k) => {
-  UI.stopFollow(); UI.closeSheet(); UI.pick(null); S.fog = S.rain = 0; fn(); UI.onTitle = false; UI.lapsing = null; G.sure = null; A.reset(); R.newMap(); UI.labels(); Input.tilt = 0; Input.vx = Input.vz = 0; acc = 0; UI.speed = 1; UI.paused = false; $('title').classList.add('gone'); setTimeout(() => { if (!UI.onTitle) $('title').hidden = true; }, 520); $('hud').hidden = $('side').hidden = $('dock').hidden = false; $('card').hidden = true; UI.dock(); UI.hud(); if (G.Snd) { G.Snd.start(); G.Snd.goal(); }
+  if (G.Cloud) G.Cloud.begin(); UI.stopFollow(); UI.closeSheet(); UI.pick(null); S.fog = S.rain = 0; fn(); UI.onTitle = false; UI.lapsing = null; G.sure = null; A.reset(); R.newMap(); UI.labels(); Input.tilt = 0; Input.vx = Input.vz = 0; acc = 0; UI.speed = 1; UI.paused = false; $('title').classList.add('gone'); setTimeout(() => { if (!UI.onTitle) $('title').hidden = true; }, 520); $('hud').hidden = $('side').hidden = $('dock').hidden = false; $('card').hidden = true; UI.dock(); UI.hud(); if (G.Snd) { G.Snd.start(); G.Snd.goal(); }
   if (k === 'fresh' || k === 'free' || k === 'random') setTimeout(() => UI.toast('info', 'The land is yours', k === 'free' ? 'Everything is open and nothing costs money.' : 'Follow the blue goal at the top to begin.'), 700); if (k === 'old') setTimeout(() => UI.ask('Purana Kanpur', U.num(S.pop) + ' people live here. The river is black, services reach fewer than half of them, and the last commissioner left at night. You have ' + U.money(S.money) + '. Tap any home to hear why it is unhappy.', [['cardx', 'Take charge', 'sun']]), 500); Store.save('auto');
 };
 
@@ -64,9 +79,10 @@ const boot = data => {
   document.addEventListener('touchend', () => { if (G.Snd && G.Snd.on) G.Snd.wake(); }, { passive: true });
   for (const t of ['pointerdown', 'pointerup']) document.addEventListener(t, () => { touched = performance.now(); }, { passive: true, capture: true });
   A.models(); A.reset(); G.applyOpt(); Input.init($('view'));
-  const saved = data && data.s && Store.check(data.s); if (saved) { UI.labels && G.begin(() => Store.apply(saved)); } else G.title();
+  const saved = data && data.s && Store.check(data.s); if (saved) { UI.labels && G.begin(() => Store.apply(saved)); } else { G.title(); if (G.Cloud) G.Cloud.boot(); }
   last = performance.now(); requestAnimationFrame(loop);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!UI.onTitle && !UI.lapsing) Store.save('auto'); if (G.Snd) G.Snd.sleep(); } else { last = performance.now(); if (G.Snd) G.Snd.wake(); } }); addEventListener('pagehide', () => { if (!UI.onTitle && !UI.lapsing) Store.save('auto'); });
+  const leave = () => { if (!UI.onTitle && !UI.lapsing) Store.save('auto'); if (G.Cloud) G.Cloud.leave(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { leave(); if (G.Snd) G.Snd.sleep(); } else { last = performance.now(); if (G.Snd) G.Snd.wake(); if (G.Cloud) G.Cloud.back(); } }); addEventListener('pagehide', leave);
 };
 const hot = globalThis.claude && globalThis.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => UI.onTitle || UI.lapsing ? {} : { s: Store.pack() });
 setTimeout(() => { if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {}); }, 30);

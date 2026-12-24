@@ -104,9 +104,11 @@ body.build #toasts{top:calc(var(--t) + 100px)}
 .msg{display:grid;grid-template-columns:1fr;gap:3px;background:var(--soft);border-radius:4px 14px 14px 14px;padding:10px 13px;margin-bottom:9px}.msg.good{background:#e6f3ea}.msg b{font-weight:600;color:var(--cobalt)}.msg i{font-style:normal;font-size:14px;color:var(--dim)}.msg p{margin:0!important}.msg div{display:flex;gap:8px;margin-top:5px}
 .goals{list-style:none;margin:0;padding:0}.goals li{display:grid;grid-template-columns:26px 1fr auto;gap:10px;padding:9px 0;border-top:1.5px solid var(--line);align-items:start}.goals li.now{background:var(--soft);margin:0 -10px;padding:11px 10px;border-radius:12px;border:0}.goals li.done{color:var(--dim)}.goals svg{color:var(--good)}.goals span{display:block;font-size:14px;color:var(--dim)}
 input[type=range]{width:100%;height:34px;accent-color:var(--cobalt);touch-action:none}
-textarea{width:100%;font:14px/1.4 ui-monospace,monospace;border:2px solid var(--line);border-radius:12px;padding:10px;background:#fff;color:var(--ink);resize:vertical;min-height:84px;user-select:text;-webkit-user-select:text}
+textarea{width:100%;font:16px/1.4 ui-monospace,monospace;border:2px solid var(--line);border-radius:12px;padding:10px;background:#fff;color:var(--ink);resize:vertical;min-height:84px;user-select:text;-webkit-user-select:text}
 .chart{width:100%;height:120px;display:block}
 .slot{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:9px 0;border-top:1.5px solid var(--line)}.slot span{font-size:14px;color:var(--dim);display:block}
+.code{font:700 31px/1 var(--head);letter-spacing:.07em;color:var(--cobalt);background:var(--soft);border-radius:12px;padding:15px 10px 12px;margin:0 0 10px;text-align:center;font-variant-numeric:tabular-nums;user-select:all;-webkit-user-select:all}
+.enter{display:flex;gap:8px;align-items:stretch;margin-bottom:18px}.enter input{flex:1;min-height:46px;font:600 21px/1 var(--head);letter-spacing:.06em;text-transform:uppercase;border:2px solid var(--line);border-radius:12px;padding:3px 12px 0;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}.enter input::placeholder{color:#a9b3c9;opacity:1}.enter .btn{min-height:46px}
 
 /* decisions */
 #card{position:fixed;inset:0;background:#0b163080;display:grid;place-items:end center;z-index:8;padding:14px calc(14px + var(--r)) calc(14px + var(--b)) calc(14px + var(--l));overflow-y:auto}

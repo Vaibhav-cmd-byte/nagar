@@ -40,6 +40,16 @@ Tap any road, then **Who uses it?** to see where its traffic lives and works.
 - **Mohalla rules** (menu): ban lorries, allow a night bazaar, keep buildings low and more, one locality at a time.
 - **Service budgets** (tap the money panel at the top left): spend more or less on water, clinics, schools, police, fire, cleaning and transport.
 
+## Saves
+
+The city saves itself in the browser every 45 seconds and whenever you leave the page. After two minutes of play it also gets an online copy, refreshed every three minutes, and a 12-letter save code.
+
+- **New phone, or a browser that forgot everything:** Load a city, type the save code, Open. The code is under Menu, Save and load.
+- **Two phones:** use the same code on both. If both moved on, the game asks which city to keep.
+- **No internet:** the game plays and saves as usual, and catches up later.
+- **Safari and the Home Screen app keep separate saves on iPhone.** The save code moves a city from one to the other.
+- Whoever has the code can change the city, so keep it private. Delete online copy closes a code for good.
+
 ## Run it locally
 
 There is nothing to install or build. Open `index.html` in a browser, or serve the folder:
@@ -60,7 +70,26 @@ python3 -m http.server 8000
 | `js/gl.js`, `js/shaders.js` | The WebGL 2 renderer |
 | `js/agents.js` | Vehicles, people, trains, metro and boats |
 | `js/audio.js` | Sound and generated music |
+| `js/store.js` | Saves on the phone |
+| `js/cloud.js`, `server/` | Online copies and save codes |
 | `js/ui.js`, `js/input.js`, `css/nagar.css` | Interface and controls |
 | `js/preset.js` | The grown city used for Purana Kanpur and the title screen |
+
+## Changing the game without breaking cities
+
+A save carries its own land and the names of its buildings, goals and mohalla rules, so most changes are safe: new ones anywhere in the list, new prices, a different river or roads for new cities.
+
+Four rules:
+
+1. If you rename a building's key in `js/data.js`, add the old and new key to `RENAMED` in `js/store.js`. If you remove a building, it disappears from old cities and the player is told.
+2. Never change the `V1` lists in `js/store.js`. They open the cities saved by the first versions of the game.
+3. If the save itself needs a new shape, raise `St.V` and keep reading the older ones.
+4. Run `node tests/saves.mjs` before you push (about a minute). It opens real old cities in the changed game and compares every building and road.
+
+## The save server
+
+`server/` is a small Cloudflare Worker with a D1 database, both inside the free plan. It is already running, and the game needs no key or token for it. It only answers the published page, so a copy on your own computer plays without online saves.
+
+It rarely changes. To test it, run `npm test` in `server/` (Node 22.13 or later). To publish a change, run `npx wrangler deploy` there and sign in when it asks.
 
 All art, sound, music and code here were made for this game. It uses no game engine or library, and loads two typefaces from Google Fonts.

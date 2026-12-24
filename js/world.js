@@ -305,7 +305,7 @@ W.save = () => {
 W.load = o => {
   for (const k of SAVEL.concat(SAVE2)) if (o.L[k]) W[k].set(U.unrle(o.L[k], o.v >= 2 ? W[k].length : T));
   const a = U.unb64(o.B); if (a.length !== o.n * 14) throw new Error('save buildings do not match');
-  for (let i = 0; i < a.length; i += 14) if (D.B[a[i]]) W.putB([a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7] | a[i + 8] << 8, a[i + 9], a[i + 10] / 200, a[i + 11] | a[i + 12] << 8, a[i + 13]]);
+  for (let i = 0; i < a.length; i += 14) if (a[i] && D.B[a[i]] && !D.B[a[i]].fixed) W.putB([a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7] | a[i + 8] << 8, a[i + 9], a[i + 10] / 200, a[i + 11] | a[i + 12] << 8, a[i + 13]]);
   W.dirty.fill(1); for (const k in W.rev) W.rev[k]++; W.reaccess(); W.stack = [];
 };
 W.addr = t => W.locN[W.loc[t]] || 'Nagar';

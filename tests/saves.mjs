@@ -1,0 +1,70 @@
+// Do players' old cities still open? This runs before every publish, and a "no" stops the publish.
+// Two of the city files were saved by the very first public version of the game, the third by the one with flyovers. Never replace them.
+// Run it yourself with: node tests/saves.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { game, look, phone } from './game.mjs';
+
+const file = n => readFileSync(new URL(n, import.meta.url), 'utf8');
+const CITIES = [
+  ['a grown Kanpur', file('city-v1-kanpur.txt'), { count: 2326, digest: 'lqesj5', roads: 1559, net: 'mj7fpy', flyover: 0, tunnel: 0, oneway: 0, rules: '', fund: '', wet: 0, zones: 2532, money: 18522183, t: 177.4, name: 'Kanpur', goal: 'river45', place: 'Parade', log: 2694, hist: 7 }],
+  ['a small city on random land', file('city-v1-random.txt'), { count: 38, digest: '97hxuc', roads: 176, net: '1ga31a8', flyover: 0, tunnel: 0, oneway: 0, rules: '', fund: '', wet: 0, zones: 29, money: 3999605, t: 152, name: 'Naya Nagar', goal: 'mills', place: 'Purana Ganj', log: 276, hist: 6 }],
+  ['a Kanpur with flyovers and mohalla rules', file('city-v1-flyover.txt'), { count: 2272, digest: '15o8gu7', roads: 1643, net: 'vez3y8', flyover: 16, tunnel: 11, oneway: 24, rules: 'Bada Chauraha: rain, Birhana Road: green, Civil Lines: bins lorry, Parade: night, Phool Bagh: sun', fund: 'school 0.7, water 1.3', wet: 0, zones: 2557, money: 6156723, t: 38, name: 'Kanpur', goal: 'river45', place: 'Parade', log: 582, hist: 1 }]
+];
+const brief = (G, L = look(G)) => { const { buildings, ...r } = L; return { count: buildings.length, digest: G.U.sum32(buildings.join('|')), ...r }; };
+const open = (G, s) => { const o = G.Store.check(s); assert.ok(o, 'the save itself is damaged'); return G.Store.apply(o); };
+
+/* Updates that this game is likely to get one day */
+const add = (t, before, line) => t.replace("add('" + before + "',", line + "\nadd('" + before + "',"), DAIRY = "add('dairy', { n: 'Dairy', cat: 'places', cost: 100000, up: 1000, jobs: 3, d: 'x' });";
+const UPDATES = {
+  'no change': {},
+  'a new building in the middle of the list': { data: t => add(t, 'park', DAIRY) },
+  'a new building at the start of the list': { data: t => add(t, 'bore', DAIRY) },
+  'three new ones and a different order': { data: t => { const m = t.match(/add\('zoo'.*\n/)[0]; return add(add(t.replace(m, ''), 'bore', m.trim()), 'mandir', DAIRY); } },
+  'a wider river on the Kanpur map': { data: t => t.replace('half: 6.2', 'half: 9') },
+  'a new highway and a moved station': { data: t => t.replace('road: [[[0, 36], [24, 36]', 'road: [[[0, 50], [24, 50]').replace('station: [80, 67]', 'station: [84, 67]') },
+  'new goals between the old ones': { data: t => t.replace("  { k: 'water', t:", "  { k: 'tree', t: 'Plant', why: '', g: 1, v: s => 0, r: 1 },\n  { k: 'water', t:") },
+  'new mohalla rules between the old ones': { data: t => t.replace("  { k: 'car', n: 'Odd-even", "  { k: 'cycle', n: 'Cycle lanes', at: 1, d: 'x' },\n  { k: 'car', n: 'Odd-even") },
+  'new prices': { data: t => t.replace(/cost: (\d+)/g, (_, n) => 'cost: ' + n * 2) }
+};
+const tests = {};
+for (const [who, save, want] of CITIES) for (const [what, change] of Object.entries(UPDATES)) tests[who + ' after ' + what] = () => {
+  const G = game({ change }); assert.equal(open(G, save), 0); assert.deepEqual(brief(G), want);
+  const again = game({ change }), s = G.Store.pack(); open(again, s); const a = brief(again), b = brief(G); assert.deepEqual(a, b, 'saving it again changed something');
+  const next = game({ change: UPDATES['a new building in the middle of the list'] }); open(next, s); assert.deepEqual(brief(next), a, 'the update after that broke it');
+};
+tests['a building that was taken out of the game leaves free land'] = () => {
+  const G = game({ change: { data: t => t.replace(/add\('park'.*\n/, '').replace("'trees', 'park',", "'trees',") } }), was = look((() => { const g = game(); open(g, CITIES[0][1]); return g; })()).buildings.filter(b => b.startsWith('park '));
+  assert.ok(was.length > 0); assert.equal(open(G, CITIES[0][1]), was.length); const B = look(G).buildings; assert.equal(B.length, CITIES[0][2].count - was.length); assert.ok(!B.some(b => /^(park|none|undefined)/.test(b)));
+  for (const b of was) { const [, x, z] = b.split(' ').map(Number); assert.equal(G.W.bid[z * G.W.N + x], 0); }
+};
+tests['the timelapse shows the right buildings after an update'] = () => {
+  const names = G => { const L = G.S.log, o = {}; for (let i = 0; i < L.length; i += 6) { const k = L[i + 1] > 199 ? 'road' : L[i + 1] ? G.D.B[L[i + 1]].k : 'gone'; o[k] = (o[k] || 0) + 1; } return o; };
+  const a = game(), b = game({ change: UPDATES['a new building at the start of the list'] }); open(a, CITIES[1][1]); open(b, CITIES[1][1]); assert.ok(Object.keys(names(a)).length > 4); assert.deepEqual(names(b), names(a));
+};
+tests['a finished player gets goals that were added later'] = () => { const G = game(); open(G, CITIES[0][1]); G.S.gi = G.D.GOALS.length; const s = G.Store.pack(), H = game({ change: { data: t => t.replace("\n];\nD.RANKS", ",\n  { k: 'more', t: 'More', why: '', g: 1, v: () => 0, r: 1 }\n];\nD.RANKS") } }); open(H, s); assert.equal(H.S.goal().k, 'more'); };
+
+/* ---------- The phone's storage ---------- */
+const played = () => { const box = phone(), G = game({ localStorage: box }); open(G, CITIES[0][1]); return [G, box]; };
+const money = G => Math.round(G.Store.read('auto').S.money);
+tests['the newest save opens, and a damaged one falls back to the one before'] = () => {
+  const [G, box] = played(); for (const m of [100, 200, 300]) { G.S.money = m; assert.equal(G.Store.save('auto'), true); assert.equal(money(G), m); }
+  const k = 'nagar1.auto.' + box.getItem('nagar1.auto.n'); box.m.set(k, box.getItem(k).slice(0, 5000)); assert.equal(money(G), 200);
+};
+tests['a full phone says so, keeps the last good save, and recovers'] = () => {
+  const [G, box] = played(); G.S.money = 100; G.Store.save('auto'); G.S.money = 200; G.Store.save('auto'); box.room = box.size() + 50;
+  for (let i = 0; i < 60; i++) G.S.feed.push({ i, k: 'good', x: 'y'.repeat(2000), who: 'a', at: 'b', p: 5, t: 1, fix: null });
+  for (const m of [300, 400, 500]) { G.S.money = m; assert.equal(G.Store.save('auto'), false); assert.equal(money(G), m, 'it still opens until the page closes'); }
+  assert.equal(money(game({ localStorage: box })), 200, 'after closing the page the last good save is there');
+  box.room = 5e6; G.S.money = 600; assert.equal(G.Store.save('auto'), true); assert.equal(money(game({ localStorage: box })), 600);
+};
+tests['a private tab that refuses storage still plays'] = () => { const no = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } }, G = game({ localStorage: no }); open(G, CITIES[1][1]); G.S.money = 42; assert.equal(G.Store.save('auto'), false); assert.equal(money(G), 42); };
+tests['a trick city cannot put code on the page'] = () => {
+  const G = game(), o = G.Store.check(CITIES[1][1]); o.S.name = '<img src=x onerror=alert(1)>'; o.S.feed = [{ i: 1, x: '"><script>', who: '`', at: 'a', p: '1" onclick="x', fix: 'a" onclick="x' }]; o.S.mods = [{ k: 'mood', v: 1, u: 1e9, l: '<b>' }]; G.Store.apply(o);
+  assert.ok(!/[<>`]/.test(JSON.stringify([G.S.name, G.S.feed, G.S.mods]))); assert.ok(!G.S.feed[0].p.includes('"') && !G.S.feed[0].fix.includes('"'));
+};
+tests['nonsense is turned away'] = () => { const G = game(); for (const s of ['', 'x', '1|{}', CITIES[0][1].slice(0, 9000), CITIES[0][1].replace('4', '5')]) assert.equal(G.Store.check(s), null); const o = G.Store.check(CITIES[1][1]); assert.throws(() => G.Store.apply({ ...o, land: { river: 'x' } })); assert.throws(() => G.Store.apply({ ...o, W: { ...o.W, B: '' } })); };
+
+let bad = 0;
+for (const [name, f] of Object.entries(tests)) try { f(); console.log('ok   ' + name); } catch (e) { bad++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').slice(0, 25).join('\n     ')); }
+console.log(bad ? '\n' + bad + ' failed. Publishing now would break cities that people are playing. See "Changing the game without breaking cities" in README.md.' : '\nAll ' + Object.keys(tests).length + ' passed. Old cities are safe.'); process.exit(bad ? 1 : 0);
