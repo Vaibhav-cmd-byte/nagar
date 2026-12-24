@@ -2,7 +2,9 @@
 
 A 3D city builder set in a miniature Kanpur, on the Ganga. Draw curving roads and flyovers, zone homes, bazaars and mills, bring water and power, follow any resident through their day, and clean the river until the dolphins come back.
 
-**Play:** https://vaibhav-cmd-byte.github.io/nagar/
+**Play in the browser:** https://vaibhav-cmd-byte.github.io/nagar/
+
+**Android app:** [download Nagar.apk](https://github.com/Vaibhav-cmd-byte/nagar/releases/latest/download/Nagar.apk) (Android 8 or later), then open it to install. The link always gives the newest version.
 
 Runs in the browser on phones, tablets and computers. It needs WebGL 2 (iOS 15 or later, or any recent Chrome, Edge or Firefox).
 
@@ -47,6 +49,7 @@ The city saves itself in the browser every 45 seconds and whenever you leave the
 - **New phone, or a browser that forgot everything:** Load a city, type the save code, Open. The code is under Menu, Save and load.
 - **Two phones:** use the same code on both. If both moved on, the game asks which city to keep.
 - **No internet:** the game plays and saves as usual, and catches up later.
+- **From the browser to the app, or back:** they keep separate saves too. Type the save code in the other one.
 - **Safari and the Home Screen app keep separate saves on iPhone.** The save code moves a city from one to the other.
 - Whoever has the code can change the city, so keep it private. Delete online copy closes a code for good.
 
@@ -72,6 +75,7 @@ python3 -m http.server 8000
 | `js/audio.js` | Sound and generated music |
 | `js/store.js` | Saves on the phone |
 | `js/cloud.js`, `server/` | Online copies and save codes |
+| `js/app.js`, `android/` | The Android app |
 | `js/ui.js`, `js/input.js`, `css/nagar.css` | Interface and controls |
 | `js/preset.js` | The grown city used for Purana Kanpur and the title screen |
 
@@ -85,6 +89,13 @@ Four rules:
 2. Never change the `V1` lists in `js/store.js`. They open the cities saved by the first versions of the game.
 3. If the save itself needs a new shape, raise `St.V` and keep reading the older ones.
 4. Run `node tests/saves.mjs` before you push (about a minute). It opens real old cities in the changed game and compares every building and road.
+
+## The Android app
+
+`android/` packs the same game into an APK, so it opens without internet. Every push to `main` that changes the game builds a new one and puts it on the Releases page. The app offers new versions on its title screen, and they install over the old one without losing cities.
+
+- To try a change first, push it to a branch called `try-android`. It gets built and played on two virtual phones, Android 12 and 14, and nothing is published. What they saw lands in the branches `try-android-seen-31` and `try-android-seen-34`.
+- The signing key in `android/` is public. That is fine for sharing the APK yourself. The Play Store needs a private key of your own.
 
 ## The save server
 

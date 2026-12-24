@@ -56,11 +56,13 @@ G.start = k => { if (Store.peek('auto') && !G.sure) { G.sure = k; return UI.ask(
   G.begin(() => { const seed = Date.now() % 1e6 | 0; if (k === 'old') G.preset(); else { const m = k === 'random' ? W.randomMap(seed) : D.KANPUR; W.makeMap(m); S.reset({ mode: k === 'free' ? 'free' : 'fresh', name: k === 'random' ? 'Naya Nagar' : 'Kanpur', seed: seed || 1 }); S.refresh(); S.settle(1); } const c = W.map.station; Object.assign(R.cam, { x: k === 'old' ? 66 : c[0] - 2, z: k === 'old' ? 56 : c[1] - 2, d: k === 'old' ? 40 : 30, yaw: .62 }); }, k); };
 /* Opens a slot. On the title screen it first gives the cloud a moment to bring in a newer city from another phone. */
 G.load = slot => { const w = slot === 'auto' && UI.onTitle && G.Cloud && G.Cloud.wait; if (w) return w.then(() => { if (UI.onTitle && $('card').hidden) G.load(slot); }); return G.open(Store.copies(slot).map(Store.check)); };
+/* The city comes from a later version of the game: a newer app, or the web page */
+G.newer = () => { if (G.App) UI.ask('Update Nagar first', 'This city was saved by a newer version of the game. Install the update, then open the city.', [['update', 'Get the update', 'sun'], ['cardx', 'Later', 'line']]); else UI.toast('info', 'This city needs the newest Nagar', 'Close this page, open it again, then load the city.'); return false; };
 /* Opens the first of these saves that works, and leaves the running city alone if none does */
 G.open = L => {
   const back = UI.onTitle ? null : Store.pack();
   for (const o of L) {
-    if (o.v > Store.V) return UI.toast('info', 'This city needs the newest Nagar', 'Close this page, open it again, then load the city.');
+    if (Store.tooNew(o)) return G.newer();
     let gone = 0; try { G.begin(() => { gone = Store.apply(o); }); } catch (e) { console.error(e); continue; }
     if (gone) UI.toast('info', gone === 1 ? 'One building is gone' : U.num(gone) + ' buildings are gone', 'This version of the game no longer has them. The land is free again.'); return true;
   }
@@ -81,7 +83,7 @@ const boot = data => {
   A.models(); A.reset(); G.applyOpt(); Input.init($('view'));
   const saved = data && data.s && Store.check(data.s); if (saved) { UI.labels && G.begin(() => Store.apply(saved)); } else { G.title(); if (G.Cloud) G.Cloud.boot(); }
   last = performance.now(); requestAnimationFrame(loop);
-  const leave = () => { if (!UI.onTitle && !UI.lapsing) Store.save('auto'); if (G.Cloud) G.Cloud.leave(); };
+  const leave = G.leave = () => { if (!UI.onTitle && !UI.lapsing) Store.save('auto'); if (G.Cloud) G.Cloud.leave(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { leave(); if (G.Snd) G.Snd.sleep(); } else { last = performance.now(); if (G.Snd) G.Snd.wake(); if (G.Cloud) G.Cloud.back(); } }); addEventListener('pagehide', leave);
 };
 const hot = globalThis.claude && globalThis.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => UI.onTitle || UI.lapsing ? {} : { s: Store.pack() });

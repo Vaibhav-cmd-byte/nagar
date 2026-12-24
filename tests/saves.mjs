@@ -58,6 +58,13 @@ tests['a full phone says so, keeps the last good save, and recovers'] = () => {
   assert.equal(money(game({ localStorage: box })), 200, 'after closing the page the last good save is there');
   box.room = 5e6; G.S.money = 600; assert.equal(G.Store.save('auto'), true); assert.equal(money(game({ localStorage: box })), 600);
 };
+tests['an old app does not open a city with things it does not know'] = () => {
+  const now = {}, dairy = { data: t => add(t, 'park', DAIRY) }, copy = (G, built) => { G.Store.built = built; return G; }, N = copy(game({ change: dairy }), 200), O = copy(game({ change: now }), 100), newer = s => O.Store.tooNew(O.Store.check(s)), L = copy(game({ change: now }), 300); O.S.reset({}); L.S.reset({});
+  open(N, CITIES[2][1]); assert.equal(newer(N.Store.pack()), false, 'a new building in the list is fine while nobody built it');
+  N.W.bt[N.W.bt.indexOf(N.D.T.park)] = N.D.T.dairy; const s = N.Store.pack(); assert.equal(newer(s), true); assert.equal(L.Store.tooNew(O.Store.check(s)), false, 'a later version that dropped the building still opens it');
+  for (const f of [o => { o.W.L.canal = ''; }, o => { o.S.festival = 1; }, o => { o.S.goals.push('moon'); }, o => { o.S.ruleK.push('cycle'); o.S.rules[3] |= 1 << o.S.ruleK.length - 1; }, o => { o.v = 3; }]) { const M = copy(game(), 200); open(M, CITIES[2][1]); const o = M.Store.check(M.Store.pack()); assert.equal(O.Store.tooNew(o), false); f(o); assert.equal(O.Store.tooNew(o), true, String(f)); }
+  for (const [, c] of CITIES) assert.equal(newer(c), false);
+};
 tests['a private tab that refuses storage still plays'] = () => { const no = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } }, G = game({ localStorage: no }); open(G, CITIES[1][1]); G.S.money = 42; assert.equal(G.Store.save('auto'), false); assert.equal(money(G), 42); };
 tests['a trick city cannot put code on the page'] = () => {
   const G = game(), o = G.Store.check(CITIES[1][1]); o.S.name = '<img src=x onerror=alert(1)>'; o.S.feed = [{ i: 1, x: '"><script>', who: '`', at: 'a', p: '1" onclick="x', fix: 'a" onclick="x' }]; o.S.mods = [{ k: 'mood', v: 1, u: 1e9, l: '<b>' }]; G.Store.apply(o);

@@ -24,12 +24,18 @@ jobs:
     steps:
       - name: Get the game
         uses: actions/checkout@v4
+      - name: Cities that people are playing must still open
+        run: node tests/saves.mjs
       - name: Stamp this version, so browsers never mix old and new files
         run: |
           sed -i -E "s#(src|href)=\"(js/[a-z]+\.js|css/[a-z]+\.css)\"#\1=\"\2?v=${GITHUB_SHA::7}\"#g" index.html
           test "$(grep -c "?v=${GITHUB_SHA::7}" index.html)" -eq "$(( $(ls js/*.js css/*.css | wc -l) ))"
+          sed -i "s/name=\"built\" content=\"0\"/name=\"built\" content=\"$(git log -1 --format=%ct)\"/" index.html
+          grep -qE 'name="built" content="[1-9][0-9]{9}"' index.html
       - name: Set up Pages
         uses: actions/configure-pages@v5
+      - name: Leave out what only the app and the tests need
+        run: rm -rf android tests
       - name: Pack it
         uses: actions/upload-pages-artifact@v3
         with:

@@ -5,6 +5,8 @@
 (function () {
 const G = globalThis.G, { U, D, W, S, R } = G;
 const K = 'nagar1.', St = G.Store = { SLOTS: ['auto', '1', '2', '3'], V: 2 };
+/* When this copy of the game was published, in seconds. The publish step writes it into index.html; it is 0 on your own computer. */
+St.built = typeof document === 'undefined' ? 0 : Number((document.querySelector('meta[name="built"]') || {}).content) || 0;
 
 /* ---------- The browser's storage. Every call can fail: private tabs, blocked storage, or no space left. ---------- */
 const ls = St.ls = {
@@ -16,7 +18,7 @@ St.mem = {};                                    // cities the browser refused to
 
 /* ---------- Making a save ---------- */
 St.pack = () => {
-  const c = R.cam, o = { v: St.V, at: Date.now(), map: W.map.seed || 0, land: W.map, K: D.B.map(b => b.k), W: W.save(), S: S.save(), cam: [c.x, c.z, c.d, c.yaw, c.pitch].map(v => +v.toFixed(3)), sum: { name: S.name, pop: S.pop, money: Math.round(S.money), y: S.year(), m: S.mon(), river: Math.round(S.river), mode: S.mode } };
+  const c = R.cam, o = { v: St.V, at: Date.now(), b: St.built, map: W.map.seed || 0, land: W.map, K: D.B.map(b => b.k), W: W.save(), S: S.save(), cam: [c.x, c.z, c.d, c.yaw, c.pitch].map(v => +v.toFixed(3)), sum: { name: S.name, pop: S.pop, money: Math.round(S.money), y: S.year(), m: S.mon(), river: Math.round(S.river), mode: S.mode } };
   const s = JSON.stringify(o); return U.sum32(s) + '|' + s;
 };
 St.check = s => { if (!s) return null; const i = s.indexOf('|'); if (i < 1 || U.sum32(s.slice(i + 1)) !== s.slice(0, i)) return null; try { return JSON.parse(s.slice(i + 1)); } catch (e) { return null; } };
@@ -63,6 +65,13 @@ const landOf = o => {
 const ids = o => (Array.isArray(o.K) ? o.K : V1.B).map(k => D.T[RENAMED[k] || k] || 0);
 const swap = (text, at, step, to, top) => { const q = U.unb64(text); let gone = 0; for (let i = at; i < q.length; i += step) if (q[i] && q[i] < top) { q[i] = to[q[i]] || 0; if (!q[i]) gone++; } return [U.b64(q), gone]; };
 
+/* True when a later version of the game saved this city and put something in it that this one does not know. An old app, or a page
+   left open for days, must not open it: whatever it does not know would be lost, here and in the online copy. */
+St.tooNew = o => {
+  if (o.v > St.V) return true; if (!(o.b > St.built)) return false;
+  const s = o.S, mine = S.save(), q = U.unb64(o.W.B), used = new Set(), lacks = (L, has) => (L || []).some(k => !has(k)); for (let i = 0; i < q.length; i += 14) used.add(o.K[q[i]]);
+  return lacks([...used], k => D.T[RENAMED[k] || k]) || lacks(Object.keys(o.W.L), k => W[k]) || lacks(Object.keys(s), k => k in mine) || lacks(s.goals, k => D.GOALS.some(g => g.k === k)) || (s.ruleK || []).some((k, i) => !D.RULES.some(r => r.k === k) && s.rules.some(r => r >> i & 1));
+};
 /* Puts a save into the running game, and returns how many of its buildings no longer exist. Throws when the save makes no sense. */
 St.apply = o => {
   const land = landOf(o), to = ids(o), q = clean(o.S); let B = o.W.B, gone = 0;
