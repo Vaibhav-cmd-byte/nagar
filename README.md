@@ -90,6 +90,8 @@ Four rules:
 
 `server/` is a small Cloudflare Worker with a D1 database, both inside the free plan. It is already running, and the game needs no key or token for it. It only answers the published page, so a copy on your own computer plays without online saves.
 
-It rarely changes. To test it, run `npm test` in `server/` (Node 22.13 or later). To publish a change, run `npx wrangler deploy` there and sign in when it asks.
+Is it up? Open https://vaibhav-cmd-byte.github.io/nagar/server/check.html. It stores a pretend city, reads it back and deletes it.
+
+The server rarely changes. To test it, run `npm test` in `server/` (Node 22.13 or later). To publish a change, run `npx wrangler deploy` there and sign in when it asks.
 
 All art, sound, music and code here were made for this game. It uses no game engine or library, and loads two typefaces from Google Fonts.

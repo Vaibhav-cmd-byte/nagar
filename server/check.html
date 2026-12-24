@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Nagar save server check</title>
+<style>
+body{margin:0;background:#fffdf6;color:#14213d;font:17px/1.5 system-ui,sans-serif}
+main{max-width:34rem;margin:0 auto;padding:28px 20px 40px}
+h1{font-size:26px;line-height:1.2;margin:0 0 6px;color:#15409c}
+p{margin:0 0 18px}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:5.2rem 1fr;gap:10px;padding:11px 0;border-top:1.5px solid #d9e0ef}
+b{color:#1d7a43}li.bad b{color:#b3261e}
+span{display:block;color:#55617c;font-size:15px}
+#end{font-weight:600;border-top:1.5px solid #d9e0ef;padding-top:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>Nagar save server check</h1>
+<p>Stores a pretend city, reads it back, then deletes it. Real cities are not touched.</p>
+<ul id="list"></ul>
+<p id="end">Checking…</p>
+</main>
+<script>
+/* Talks to the save server exactly as js/cloud.js does. It only works on the published page, because the server answers no other. */
+(async () => {
+  const URLS = 'https://nagar-saves.vaibhavsinghthakur27.workers.dev/v1/', ABC = 'BCDFGHJKLMNPQRSTVWXZ', list = document.getElementById('list'); let bad = 0;
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(12)), v => ABC[v % 20]).join('');
+  const call = async (what, meta, data) => { const t = performance.now(), r = await fetch(URLS + what, { method: 'POST', body: JSON.stringify(meta) + '\n' + (data || ''), headers: { 'content-type': 'text/plain' }, credentials: 'omit', cache: 'no-store' }), x = await r.text(), i = x.indexOf('\n'); return { status: r.status, ms: Math.round(performance.now() - t), data: i < 0 ? '' : x.slice(i + 1), o: JSON.parse(i < 0 ? x : x.slice(0, i)) }; };
+  const step = async (name, f) => { let ok = false, note = ''; try { const r = await f(); ok = r[0]; note = r[1]; } catch (e) { note = 'No answer: ' + e.message; } if (!ok) bad++; const li = document.createElement('li'), b = document.createElement('b'), d = document.createElement('div'), s = document.createElement('span'); li.className = ok ? '' : 'bad'; b.textContent = ok ? 'OK' : 'Problem'; d.textContent = name; s.textContent = note; d.append(s); li.append(b, d); list.append(li); };
+  const said = r => 'Answer ' + r.status + ' in ' + r.ms + ' ms';
+  let big = ''; while (big.length < 78000) big += Math.random().toString(36).slice(2);
+  const city = n => 'chk' + n + '|{"v":2,"n":' + n + ',"x":"' + big + '"}', save = (n, base) => { const s = city(n); return call('save', { c: code, slot: 'auto', base, n: s.length, sum: { name: 'Check', pop: n, y: 2027, m: 0 } }, s); };
+  await step('The server answers', async () => { const r = await call('list', {}); return [r.status === 200 && r.o.ok, said(r)]; });
+  await step('It stores a new city of ' + Math.round(big.length / 1000) + ' KB', async () => { const r = await save(1, 0); return [r.status === 200 && r.o.rev === 1, said(r)]; });
+  await step('The city comes back exactly the same', async () => { const r = await call('load', { c: code, slot: 'auto' }); return [r.status === 200 && r.data === city(1), said(r)]; });
+  await step('A newer save replaces it', async () => { const r = await save(2, 1); return [r.status === 200 && r.o.rev === 2, said(r)]; });
+  await step('A phone that is behind cannot overwrite it', async () => { const r = await save(3, 1); return [r.status === 409 && r.o.rev === 2 && r.o.sum.pop === 2, said(r)]; });
+  await step('Deleting empties it', async () => { const r = await call('drop', { c: code }), l = await call('list', { c: code }); return [r.status === 200 && r.o.dropped === 1 && l.o.gone && !Object.keys(l.o.slots).length, said(r)]; });
+  await step('Another phone cannot put it back', async () => { const r = await save(4, 2); return [r.status === 410, said(r)]; });
+  document.getElementById('end').textContent = bad ? bad + ' of 7 checks found a problem.' : 'All 7 checks passed. Cloud saves are working.';
+})();
+</script>
+</body>
+</html>
