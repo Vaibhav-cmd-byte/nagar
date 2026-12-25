@@ -10,7 +10,7 @@ S.svD = D.SVC.map(() => new Uint16Array(T2).fill(65535)); S.svS = D.SVC.map(() =
 S.busD = new Uint8Array(T).fill(255); S.metD = new Uint8Array(T).fill(255); S.metS = new Uint8Array(T); S.comp = new Uint16Array(T2); S.scc = S.comp; S.main = 0;
 S.reach = new Float32Array(MB); S.cmt = new Float32Array(MB); S.od = []; S.hod = [];
 S.gen = new Uint16Array(MB);
-let rnd = U.rng(5), tickN = 0, cur = 0, sms = -1;
+let rnd = U.rng(5), tickN = 0, cur = 0, sms = -1, grade = -1;
 
 S.reset = opt => {
   const o = opt || {};
@@ -25,7 +25,7 @@ S.reset = opt => {
   for (const a of [S.vc, S.load, S.air, S.val, S.fl, S.comp]) a.fill(0);
   S.tc.fill(8); S.svD.forEach(a => a.fill(65535)); S.svS.forEach(a => a.fill(0)); S.busD.fill(255); S.metD.fill(255);
   S.reach.fill(0); S.cmt.fill(0); S.od = []; S.hod = []; S.gen.fill(0);
-  cp = null; tickN = 0; cur = 0; rnd = U.rng(S.seed * 31 + 7); revs.cand = revs.comp = revs.met = -1; probAcc = {}; probEx = {}; sms = -1;
+  cp = null; tickN = 0; cur = 0; rnd = U.rng(S.seed * 31 + 7); revs.cand = revs.comp = revs.met = -1; probAcc = {}; probEx = {}; sms = grade = -1;
 };
 S.monAbs = () => 9 + Math.floor(S.t / 24);
 S.mon = () => S.monAbs() % 12;
@@ -510,7 +510,7 @@ S.emis = () => S.loans.reduce((a, L) => a + S.due(L), 0);
 S.owed = () => S.loans.reduce((a, L) => a + L.p, S.loan);
 S.togo = L => S.bank(L.k).bond ? L.n - L.y : L.p * L.r >= L.e ? 999 : Math.max(1, Math.ceil(-Math.log(1 - L.p * L.r / L.e) / Math.log(1 + L.r) - 1e-4));
 S.nextMonth = () => D.MONTHS[(S.mon() + 1) % 12];
-/* What the banks think of the city, with every reason. i is the place in D.GRADES. */
+/* What the banks think of the city, with every reason. i is the place in D.GRADES. A city on the edge between two letters keeps the one it has. */
 S.rating = () => {
   const k = S.book, inc = k.inc || 0, net = (k.net || 0) + (k.loan || 0), owe = S.owed(), now = S.monAbs(), L = [], add = (v, t, fix) => { if (Math.abs(v) >= .5) L.push({ v, t, fix }); };
   if (inc > 0) add(U.clamp(net / inc, -.5, .5) * 40, net >= 0 ? 'Saves ' + U.money(net, 1) + ' a month before EMIs' : 'Loses ' + U.money(-net, 1) + ' a month before EMIs', net < 0 ? 'tax' : null); else add(-20, 'No tax income yet');
@@ -519,7 +519,8 @@ S.rating = () => {
   if (S.money < 0) add(-10, 'The treasury is in minus'); else add(8 * U.sat((S.money - owe) / Math.max(1, (k.exp || 0) * 6)), 'Savings in the treasury');
   const fade = M => -M.reduce((a, q) => a + 16 * U.sat(1 - (now - q) / 24), 0), m = S.credit.miss.filter(q => now - q < 24).length; add(fade(S.credit.miss), m + (m > 1 ? ' EMIs' : ' EMI') + ' missed in the last two years'); add(fade(S.credit.cut), 'Had to ask for a smaller EMI');
   add(S.credit.done ? Math.min(12, S.credit.done * 4) : -6, S.credit.done > 1 ? 'Paid back ' + S.credit.done + ' loans' : S.credit.done ? 'Paid back a loan' : 'Has not paid back a loan yet');
-  const sum = L.reduce((a, q) => a + q.v, 40), i = S.loans.some(q => q.f) ? 7 : D.GRADES.findIndex(g => sum >= g[1]); return { i, g: D.GRADES[i][0], w: D.GRADES[i][2], sum, L };
+  const sum = L.reduce((a, q) => a + q.v, 40); let i = D.GRADES.findIndex(g => sum >= g[1]); if (grade >= 0 && Math.abs(i - grade) === 1 && Math.abs(sum - D.GRADES[Math.min(i, grade)][1]) < 2) i = grade; grade = i; if (S.loans.some(q => q.f)) i = 7;
+  return { i, g: D.GRADES[i][0], w: D.GRADES[i][2], sum, L };
 };
 /* What lender B offers for this many years: { rate, r, n, max }, or why not. EMIs together may take 40% of the income. */
 S.offer = (B, yrs, R = S.rating()) => {
@@ -529,8 +530,9 @@ S.offer = (B, yrs, R = S.rating()) => {
   const room = Math.min(inc * .4, B.save ? net / 1.2 : 1e12) - now, most = Math.floor(Math.min(B.max - own, B.bond ? Math.min(room / r, net * n * .6) : room / S.emi(1, r, n)) / B.step) * B.step;
   return most >= B.min ? { rate, r, n, max: most } : no(B.max - own < B.min ? 'You owe them as much as they lend.' : B.save ? 'The city saves too little for another EMI.' : 'Your income is too small for another EMI.');
 };
-S.borrow = (k, a, yrs) => {
-  const B = S.bank(k), o = S.offer(B, yrs); if (S.free || !B.yrs.includes(yrs) || !(a >= B.min && a <= o.max)) return null;
+/* quote: the offer the player was looking at. The bank keeps its word, even if the rating moved a second ago. */
+S.borrow = (k, a, yrs, quote) => {
+  const B = S.bank(k), now = S.offer(B, yrs), o = now.max && quote || now; if (S.free || !B.yrs.includes(yrs) || !(a >= B.min && a <= o.max)) return null;
   const L = { k: B.k, a, p: a, r: o.r, e: Math.ceil(B.bond ? a * o.r : S.emi(a, o.r, o.n)), n: o.n, y: 0, x: 0, f: 0, s: 0 }; S.loans.push(L); S.money += a - Math.round(a * D.FEE); ledger(); return L;
 };
 const settled = L => { S.loans = S.loans.filter(q => q !== L); if (L.y > 5) S.credit.done++; S.note('good', 'Loan paid back', S.bank(L.k).n + ' has closed the file on ' + U.money(L.a) + '.' + (L.y > 5 ? ' Your rating goes up.' : '')); };
