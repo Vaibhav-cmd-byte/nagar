@@ -1,0 +1,31 @@
+Android 12, web view 91.0.4472.114
+ok     the game starts and can draw   no error | Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) | WebGL 2.0 (OpenGL ES 3.0 Chromium) | uniforms 4096/4096 | varyings 31 | textures 16 | samples 4
+ok     it runs under its web address   https://vaibhav-cmd-byte.github.io/nagar/
+ok     the app part is on   version 9
+ok     it knows when it was made
+ok     the save server answers the app
+ok     the typefaces come from the app
+ok     the whole screen is used   360 x 780
+ok     a city opens
+ok     it gets an online copy and a save code   12 letters
+ok     the code box stays above the keyboard   {"box":316,"room":454,"focus":"cc","tall":780,"keyboard":true}
+ok     back closes the open sheet   mResumedActivity: ActivityRecord{ae9a914 u0 com.nagar.game/.MainActivity t12}
+ok     back puts the tool away
+ok     back with nothing open leaves the app   mResumedActivity: ActivityRecord{cd0e5f u0 com.android.launcher3/.uioverrides.QuickstepLauncher t11}
+ok     leaving saved the city   7654321 true
+ok     coming back finds the same city
+ok     in minus the loan comes first, and in view
+ok     a loan arrives
+ok     turning the phone keeps the city   780 x 360
+ok     a photo goes to the gallery   -rwxrwx--- 1 u0_a104 media_rw 877704 2026-12-25 06:26 nagar-1798180109367.jpg
+ok     back closes the photo
+ok     sharing opens the phone’s own list   mResumedActivity: ActivityRecord{ea732b5 u0 android/com.android.internal.app.ChooserActivity t12}
+ok     after closing the app, Continue is there
+ok     and opens the same city   7654321
+ok     without internet it starts   save server reached: false
+ok     and plays
+ok     the online test copy is deleted again
+ok     when Android stops the game, it starts again
+       slow moments (not crashes, this phone draws on a processor): 0
+ok     the app never crashed
+All good
