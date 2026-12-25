@@ -103,7 +103,7 @@ UI.notes = () => {
 /* ---------- Sheets ---------- */
 let lastH = '', touching = false;
 UI.sheet = (t, fn, key) => { UI.sheetFn = fn; UI.sheetKey = key; $('shT').textContent = typeof t === 'function' ? t() : t; UI.sheetT = t; lastH = fn(); $('shB').innerHTML = lastH; $('shB').scrollTop = 0; $('shB').classList.toggle('flat', key === 'lend'); $('sheet').hidden = false; $('legend').hidden = true; if (openCat) { openCat = null; UI.dock(); } if (UI.after) UI.after(); };
-UI.refresh = () => { if (!UI.sheetFn || touching || $('sheet').hidden) return; const a = document.activeElement; if (a && $('shB').contains(a) && /INPUT|TEXTAREA/.test(a.tagName)) return; const h = UI.sheetFn(); if (h === null) return UI.closeSheet(); if (h !== lastH) { lastH = h; const y = $('shB').scrollTop; $('shB').innerHTML = h; $('shB').scrollTop = y; } if (typeof UI.sheetT === 'function') $('shT').textContent = UI.sheetT(); };
+UI.refresh = () => { if (!UI.sheetFn || touching || $('sheet').hidden) return; const a = document.activeElement, sl = a && a.id === 'lendR'; if (a && !sl && $('shB').contains(a) && /INPUT|TEXTAREA/.test(a.tagName)) return; const h = UI.sheetFn(); if (h === null) return UI.closeSheet(); if (h !== lastH) { lastH = h; const y = $('shB').scrollTop; $('shB').innerHTML = h; $('shB').scrollTop = y; if (sl && $('lendR')) $('lendR').focus({ preventScroll: true }); } if (typeof UI.sheetT === 'function') $('shT').textContent = UI.sheetT(); };
 UI.closeSheet = () => { if ($('sheet').hidden) return; $('sheet').hidden = true; UI.sheetFn = null; R.sel = null; UI.legend(); if (UI.autoView) UI.setView(null, 1); };
 const act = (a, t, c = '', i) => '<button type="button" class="btn sm ' + c + '" data-act="' + a + '">' + (i ? ic(i) : '') + t + '</button>';
 const pct = v => Math.round(v * 100) + '%';
@@ -218,11 +218,11 @@ function viewBank() {
 /* One loan before it is taken. It starts at what the next goal needs, and shows what the EMI does to the city. */
 UI.lend = k => { const b = S.bank(k); UI.want = { k, y: b.yrs[b.yrs.length - 1], a: 0 }; UI.sheet(b.n, viewLend, 'lend'); };
 const lendSum = () => {
-  const q = UI.want, b = S.bank(q.k), o = S.offer(b, q.y), e = Math.ceil(b.bond ? q.a * o.r : S.emi(q.a, o.r, o.n)), fee = Math.round(q.a * D.FEE), left = (S.book.net || 0) - e, have = S.money + q.a - fee, last = left < 0 ? Math.floor(have / -left) : 0;
+  const q = UI.want, b = S.bank(q.k), o = q.o, e = Math.ceil(b.bond ? q.a * o.r : S.emi(q.a, o.r, o.n)), fee = Math.round(q.a * D.FEE), left = (S.book.net || 0) - e, have = S.money + q.a - fee, last = left < 0 ? Math.floor(have / -left) : 0;
   return big([[U.money(e), (b.bond ? 'interest' : 'EMI') + ' on the 1st'], [(left > 0 ? '+' : '') + U.money(left, 1), 'city each month', left < 0 ? 'bad' : 'good'], [o.rate + '%', 'interest a year']]) + '<p class="' + (left < 0 ? 'bad' : '') + '">' + (have <= 0 ? 'This is not enough to bring the treasury above zero.' : left < 0 ? last > 0 ? 'At this pace the money is gone in ' + (last > 1 ? last + ' months' : 'a month') + '. Raise taxes or cut costs before that.' : 'The money would be gone within the month.' : b.bond ? 'The city can carry the interest. Save early for the last day.' : 'The city can carry this EMI.') + '</p><p class="sub">You get ' + U.money(q.a - fee) + ' now, after a fee of ' + U.money(fee) + '. ' + (b.bond ? 'In ' + o.n + ' months all ' + U.money(q.a) + ' goes back at once, and the interest until then is ' + U.money(e * o.n) + '.' : 'In ' + o.n + ' months you pay back ' + U.money(e * o.n) + ', and ' + U.money(e * o.n - q.a) + ' of that is interest.') + '</p>';
 };
 function viewLend() {
-  const q = UI.want, b = S.bank(q.k), o = S.offer(b, q.y), d = defOf(goalTool()), c = d && (!d.kind || d.kind === 'tap') ? d.cost : 2e5; if (!o.max) return '<p>' + o.why + '</p><div class="acts">' + act('bank', 'Back', 'line') + '</div>';
+  const q = UI.want, b = S.bank(q.k), o = q.o = S.offer(b, q.y), d = defOf(goalTool()), c = d && (!d.kind || d.kind === 'tap') ? d.cost : 2e5; if (!o.max) return '<p>' + o.why + '</p><div class="acts">' + act('bank', 'Back', 'line') + '</div>';
   if (!q.a) q.a = Math.max(0, c - S.money) / (1 - D.FEE) || o.max / 2; q.a = U.clamp(Math.ceil(q.a / b.step) * b.step, b.min, o.max);
   return '<div class="want"><b id="lendA">' + U.money(q.a) + '</b><div>' + b.yrs.map(y => act('lendy:' + y, y + (y > 1 ? ' years' : ' year'), y === q.y ? '' : 'line')).join('') + '</div></div><div class="ends"><span>' + U.money(b.min) + '</span><input type="range" id="lendR" min="' + b.min + '" max="' + o.max + '" step="' + b.step + '" value="' + q.a + '" aria-label="How much to borrow" aria-valuetext="' + U.money(q.a) + '"><span>' + U.money(o.max) + '</span></div><div class="sum" id="lendS">' + lendSum() + '</div><div class="acts stick"><button type="button" class="btn sun" id="lendB" data-act="take">Take ' + U.money(q.a) + '</button>' + act('bank', 'Back', 'line') + '</div>';
 }
@@ -311,8 +311,8 @@ UI.run = a => {
     case 'moh': return x === undefined || x === '' ? UI.mohallas() : UI.mohalla(+x); case 'rule': { const on = !S.ruleL(+x, y); S.setRule(+x, y, on); if (G.Snd) G.Snd.tap(); return UI.refresh(); }
     case 'fund': S.fund[x] = U.clamp(Math.round((S.fund[x] + y * .1) * 10) / 10, .5, 1.5); return UI.refresh(); case 'ride': S.ride = S.ride ? 0 : 1; return UI.refresh();
     case 'do': return G.Input.tapAt(x, +y); case 'tax': S.tax[x] = U.clamp(S.tax[x] + +y, 4, 18); return UI.refresh();
-    case 'bank': return UI.bank(); case 'lend': return UI.lend(x); case 'lendy': UI.want.y = +x; return again();
-    case 'take': { const q = UI.want, b = S.bank(q.k), L = S.borrow(q.k, q.a, q.y); if (!L) { UI.toast('info', 'The bank changed its offer', 'Look at the new numbers and try again.'); return again(); } if (G.Snd) G.Snd.goal(); UI.toast('good', U.money(L.a) + ' from ' + b.n, 'First ' + (b.bond ? 'interest' : 'EMI') + on1st() + ': ' + U.money(S.due(L)) + '.'); UI.closeSheet(); return UI.hud(); }
+    case 'bank': return UI.bank(); case 'lend': return UI.lend(x); case 'lendy': UI.want.y = +x; return UI.refresh();
+    case 'take': { const q = UI.want, b = S.bank(q.k), L = S.borrow(q.k, q.a, q.y, q.o); if (!L) { UI.toast('info', 'The bank changed its offer', 'Look at the new numbers and try again.'); return UI.refresh(); } if (G.Snd) G.Snd.goal(); UI.toast('good', U.money(L.a) + ' from ' + b.n, 'First ' + (b.bond ? 'interest' : 'EMI') + on1st() + ': ' + U.money(S.due(L)) + '.'); UI.closeSheet(); return UI.hud(); }
     case 'payoff': { const L = S.loans[+x]; if (L && S.prepay(L, y ? +y : L.p) && G.Snd) G.Snd.place(); UI.hud(); return UI.refresh(); }
     case 'oldloan': { const p = Math.min(1e6, S.loan, Math.max(0, S.money)); S.loan -= p; S.money -= p; if (G.Snd) G.Snd.place(); UI.hud(); return UI.refresh(); }
     case 'ease': { const L = S.loans[+x]; if (!L) return; const q = S.eased(L); return UI.ask('Ask for a smaller EMI?', 'The EMI falls from ' + U.money(L.e) + ' to ' + U.money(q.e) + ', for ' + q.m + ' months instead of ' + S.togo(L) + ' and 2% a year more. Your rating drops, and a bank agrees to this only once.', [['easy:' + x, 'Ask the bank', 'sun'], ['cardx', 'Go back', 'line']]); }
@@ -325,7 +325,6 @@ UI.run = a => {
     case 'choose': S.choose(+x); $('card').hidden = true; UI.paused = UI.wasPaused; if (G.Snd) G.Snd.tap(); return UI.hud(); case 'start': return G.start(x); case 'cardx': $('card').hidden = true; return; case 'update': $('card').hidden = true; return G.App && G.App.update();
   }
 };
-const again = () => { const a = document.activeElement; if (a && $('shB').contains(a)) a.blur(); UI.refresh(); };      // a slider that still has the focus would hold the sheet back
 UI.init = () => {
   $('bMenu').innerHTML = ic('menu'); $('bLayers').innerHTML = ic('layers'); $('bGroup').innerHTML = ic('chat'); $('bNorth').innerHTML = ic('north'); $('shX').innerHTML = ic('close');
   document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) { if (G.Snd) G.Snd.start(); UI.run(b.dataset.act); } });

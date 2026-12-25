@@ -81,6 +81,10 @@ tests['a loan costs what the bank said and ends on time'] = () => {
   months(G, 11); assert.equal(G.S.togo(G.S.loans[0]), 1); months(G, 1); assert.equal(G.S.loans.length, 0); assert.equal(G.S.credit.done, 1);
   const cost = months(twin, 12).S.money - G.S.money; assert.ok(Math.abs(cost - (e * 12 - 100000)) < 13, 'it cost ' + cost);
 };
+tests['the bank keeps to the offer it showed, and the rating does not flicker'] = () => {
+  const G = town(), { S, D } = G, B = D.BANKS[0], o = S.offer(B, 2); S.credit.done = 9; assert.ok(S.offer(B, 2).rate < o.rate); const L = S.borrow('sahkari', 100000, 2, o); assert.equal(L.r, o.r); assert.equal(L.e, Math.ceil(S.emi(100000, o.r, 24)));
+  const H = town(), edge = H.S.rating(), better = D.GRADES[edge.i - 1][1], m = H.S.book; let flips = 0, was = edge.g; H.S.pop = 5000; const inc = 1e6; for (let k = 0; k < 40; k++) { const want = better - 40 - H.S.rating().L.filter(q => !/before EMIs/.test(q.t)).reduce((a, q) => a + q.v, 0) + (k % 2 ? .8 : -.8), net = want / 40 * inc; Object.assign(m, { inc, net, exp: inc - net, loan: 0 }); const g = H.S.rating().g; if (g !== was) flips++; was = g; } assert.ok(flips <= 1, flips + ' flips');
+};
 tests['paying early costs only what is owed'] = () => {
   const G = town(), { S } = G, m = S.money, L = S.borrow('sahkari', 150000, 3); assert.equal(S.prepay(L, 50000), 50000); assert.ok(S.togo(L) < 25, 'the EMI stays, so it ends sooner'); assert.equal(S.prepay(L, 1e9), 100000); assert.equal(S.loans.length, 0); assert.equal(Math.round(m - S.money), 1500); assert.equal(S.credit.done, 0, 'a loan of one day is no reason to trust anybody');
 };
