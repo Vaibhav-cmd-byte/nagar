@@ -102,7 +102,7 @@ UI.notes = () => {
 
 /* ---------- Sheets ---------- */
 let lastH = '', touching = false;
-UI.sheet = (t, fn, key) => { UI.sheetFn = fn; UI.sheetKey = key; $('shT').textContent = typeof t === 'function' ? t() : t; UI.sheetT = t; lastH = fn(); $('shB').innerHTML = lastH; $('shB').scrollTop = 0; $('shB').classList.toggle('flat', key === 'lend'); $('sheet').hidden = false; $('legend').hidden = true; if (openCat) { openCat = null; UI.dock(); } if (UI.after) UI.after(); };
+UI.sheet = (t, fn, key) => { UI.sheetFn = fn; UI.sheetKey = key; $('shT').textContent = typeof t === 'function' ? t() : t; UI.sheetT = t; lastH = fn(); $('shB').innerHTML = lastH; $('shB').classList.toggle('flat', key === 'lend'); $('sheet').hidden = false; $('shB').scrollTop = 0; /* only a visible sheet can be scrolled */ $('legend').hidden = true; if (openCat) { openCat = null; UI.dock(); } if (UI.after) UI.after(); };
 UI.refresh = () => { if (!UI.sheetFn || touching || $('sheet').hidden) return; const a = document.activeElement, sl = a && a.id === 'lendR'; if (a && !sl && $('shB').contains(a) && /INPUT|TEXTAREA/.test(a.tagName)) return; const h = UI.sheetFn(); if (h === null) return UI.closeSheet(); if (h !== lastH) { lastH = h; const y = $('shB').scrollTop; $('shB').innerHTML = h; $('shB').scrollTop = y; if (sl && $('lendR')) $('lendR').focus({ preventScroll: true }); } if (typeof UI.sheetT === 'function') $('shT').textContent = UI.sheetT(); };
 UI.closeSheet = () => { if ($('sheet').hidden) return; $('sheet').hidden = true; UI.sheetFn = null; R.sel = null; UI.legend(); if (UI.autoView) UI.setView(null, 1); };
 const act = (a, t, c = '', i) => '<button type="button" class="btn sm ' + c + '" data-act="' + a + '">' + (i ? ic(i) : '') + t + '</button>';
