@@ -110,6 +110,14 @@ textarea{width:100%;font:16px/1.4 ui-monospace,monospace;border:2px solid var(--
 .code{font:700 31px/1 var(--head);letter-spacing:.07em;color:var(--cobalt);background:var(--soft);border-radius:12px;padding:15px 10px 12px;margin:0 0 10px;text-align:center;font-variant-numeric:tabular-nums;user-select:all;-webkit-user-select:all}
 .enter{display:flex;gap:8px;align-items:stretch;margin-bottom:18px}.enter input{flex:1;min-height:46px;font:600 21px/1 var(--head);letter-spacing:.06em;text-transform:uppercase;border:2px solid var(--line);border-radius:12px;padding:3px 12px 0;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}.enter input::placeholder{color:#a9b3c9;opacity:1}.enter .btn{min-height:46px}
 
+/* the bank */
+.loan{display:grid;grid-template-columns:1fr auto;gap:5px 12px;background:var(--soft);border-radius:12px;padding:11px 13px;margin-bottom:7px;line-height:1.3}.loan>b{font:600 19px/1.15 var(--head)}.loan>i{font-style:normal;font-weight:600;align-self:center}.loan>span,.loan>.acts{grid-column:1/3}.loan>span{font-size:15px;color:var(--dim)}.loan>.track{background:#d5dded}.loan>.acts{margin:4px 0 2px}
+.rule.no{opacity:1}.rule.no b{color:var(--dim)}#shB .bad,#shB b.neg{color:var(--bad)}#shB b.good{color:var(--good)}#shB .first{margin-bottom:18px}.first h3{margin-top:0!important}
+.want{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.want>b{font:700 38px/1 var(--head);color:var(--cobalt);font-variant-numeric:tabular-nums}.want>div{display:flex;gap:6px}
+.ends{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--dim);margin:5px 0 7px;white-space:nowrap}.ends span{flex:none}
+.sum .big{margin-bottom:9px}.sum .big b{font-size:27px}#shB .sum p{margin-bottom:9px}
+#shB.flat{padding-bottom:0}.stick{position:sticky;bottom:0;background:var(--paper);margin:0 -18px;padding:9px 18px 12px;border-radius:0 0 18px 18px;box-shadow:0 -1.5px 0 var(--line)}
+
 /* decisions */
 #card{position:fixed;inset:0;background:#0b163080;display:grid;place-items:end center;z-index:8;padding:14px calc(14px + var(--r)) calc(14px + var(--b)) calc(14px + var(--l));overflow-y:auto}
 #card>div{background:var(--paper);border-radius:18px;width:min(480px,100%);padding:18px;animation:up .25s ease-out;display:grid;gap:10px}

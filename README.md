@@ -41,6 +41,23 @@ Tap any road, then **Who uses it?** to see where its traffic lives and works.
 
 - **Mohalla rules** (menu): ban lorries, allow a night bazaar, keep buildings low and more, one locality at a time.
 - **Service budgets** (tap the money panel at the top left): spend more or less on water, clinics, schools, police, fire, cleaning and transport.
+- **Bank** (menu, or the money panel): borrow against the city's income. When the treasury is in minus, the loan stands at the top of the money panel.
+
+## Loans
+
+Pick a lender, an amount and the years. The game shows the EMI, all the interest, and what the city has left each month before you take it.
+
+| Lender | Opens at | Lends up to | Good to know |
+|---|---|---|---|
+| Sahkari Bank | 50 people | ₹10 L | Lends even when the city loses money. The most expensive |
+| Nagar Vikas Bank | 800 people | ₹1 Cr | The EMI has to fit in what the city saves each month |
+| City bond | 5,000 people | ₹5 Cr | Only interest each month, then the whole sum on the last day |
+
+- The **credit rating** runs from AAA to D. It decides who lends, how much, and at what interest. The bank page lists every reason for it.
+- The EMI goes out on the **1st of every month**. If the treasury cannot cover it, it bounces: a late fee, and the rating drops for two years.
+- After **three** bounced EMIs in a row the bank sends a notice. It then takes six EMIs even from an empty treasury, and nobody else lends.
+- You can pay early, all or a part, without a fee. After a bounced EMI you can ask once for a smaller one, over a longer time.
+- Loans of ₹10 L taken before there were banks keep their old terms: 0.8% a month, paid back whenever you like.
 
 ## Saves
 
@@ -65,8 +82,8 @@ python3 -m http.server 8000
 
 | File | What it does |
 |---|---|
-| `js/data.js` | Buildings, prices, goals, events, names and messages |
-| `js/sim.js` | Time, weather, people, jobs, traffic, money and the river |
+| `js/data.js` | Buildings, prices, goals, events, lenders, names and messages |
+| `js/sim.js` | Time, weather, people, jobs, traffic, money, loans and the river |
 | `js/world.js` | The land, buildings, undo and saving |
 | `js/roads.js` | Roads: curves, junctions, flyovers, tunnels and one-way streets |
 | `js/mesh.js`, `js/chunk.js` | Every 3D shape, made from code |
@@ -83,12 +100,13 @@ python3 -m http.server 8000
 
 A save carries its own land and the names of its buildings, goals and mohalla rules, so most changes are safe: new ones anywhere in the list, new prices, a different river or roads for new cities.
 
-Four rules:
+Five rules:
 
 1. If you rename a building's key in `js/data.js`, add the old and new key to `RENAMED` in `js/store.js`. If you remove a building, it disappears from old cities and the player is told.
 2. Never change the `V1` lists in `js/store.js`. They open the cities saved by the first versions of the game.
-3. If the save itself needs a new shape, raise `St.V` and keep reading the older ones.
-4. Run `node tests/saves.mjs` before you push (about a minute). It opens real old cities in the changed game and compares every building and road.
+3. Never rename a lender in `D.BANKS`. A running loan keeps its own interest and EMI, so you can change prices and limits for new loans at any time.
+4. If the save itself needs a new shape, raise `St.V` and keep reading the older ones.
+5. Run `node tests/saves.mjs` before you push (about a minute). It opens real old cities in the changed game, compares every building and road, and plays through loans.
 
 ## The Android app
 

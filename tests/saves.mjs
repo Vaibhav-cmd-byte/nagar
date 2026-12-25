@@ -72,6 +72,44 @@ tests['a trick city cannot put code on the page'] = () => {
 };
 tests['nonsense is turned away'] = () => { const G = game(); for (const s of ['', 'x', '1|{}', CITIES[0][1].slice(0, 9000), CITIES[0][1].replace('4', '5')]) assert.equal(G.Store.check(s), null); const o = G.Store.check(CITIES[1][1]); assert.throws(() => G.Store.apply({ ...o, land: { river: 'x' } })); assert.throws(() => G.Store.apply({ ...o, W: { ...o.W, B: '' } })); };
 
+/* ---------- The bank ---------- */
+const months = (G, n, each = () => { }) => { for (let k = 0; k < n; k++) { const m = G.S.mon(); while (G.S.mon() === m) { G.S.ev = null; each(G.S); G.S.tick(); } } return G; };
+const town = () => { const G = game(); open(G, CITIES[1][1]); return G; };
+tests['a loan costs what the bank said and ends on time'] = () => {
+  const G = town(), twin = town(), L = G.S.borrow('sahkari', 100000, 1), e = L.e; twin.S.prepay(twin.S.borrow('sahkari', 100000, 1), 1e9);      // the twin gives it back the same minute, so both only paid the fee
+  assert.equal(G.S.togo(L), 12); assert.ok(Math.abs(G.S.book.flow - G.S.book.net - e) < 1, 'the total at the top shows the EMI, but it must not also leak out by the hour');
+  months(G, 11); assert.equal(G.S.togo(G.S.loans[0]), 1); months(G, 1); assert.equal(G.S.loans.length, 0); assert.equal(G.S.credit.done, 1);
+  const cost = months(twin, 12).S.money - G.S.money; assert.ok(Math.abs(cost - (e * 12 - 100000)) < 13, 'it cost ' + cost);
+};
+tests['paying early costs only what is owed'] = () => {
+  const G = town(), { S } = G, m = S.money, L = S.borrow('sahkari', 150000, 3); assert.equal(S.prepay(L, 50000), 50000); assert.ok(S.togo(L) < 25, 'the EMI stays, so it ends sooner'); assert.equal(S.prepay(L, 1e9), 100000); assert.equal(S.loans.length, 0); assert.equal(Math.round(m - S.money), 1500); assert.equal(S.credit.done, 0, 'a loan of one day is no reason to trust anybody');
+};
+tests['three bounced EMIs bring a notice, and six paid ones end it'] = () => {
+  const G = town(), { S, D } = G, broke = s => { s.money = -50000; }; S.borrow('sahkari', 100000, 3); const owed = S.owed(); months(G, 2, broke); assert.equal(S.loans[0].x, 2); assert.equal(S.loans[0].f, 0); months(G, 1, broke);
+  assert.equal(S.loans[0].f, 6); assert.ok(S.owed() > owed); assert.equal(S.rating().g, 'D'); for (const b of D.BANKS) assert.equal(S.offer(b, b.yrs[0]).max, 0); assert.equal(S.borrow('sahkari', 100000, 3), null);
+  S.money = 0; S.book.flow = 0; const L = S.loans[0], p = L.p; months(G, 1); assert.ok(L.p < p, 'the bank takes it from an empty treasury'); months(G, 5, broke); assert.equal(L.f, 0); assert.equal(L.x, 0);
+  const e = L.e; S.ease(L); assert.ok(L.e < e); assert.equal(L.s, 1); assert.equal(S.credit.cut.length, 1);
+};
+tests['a bond gives the whole sum back on the last day, or becomes a loan'] = () => {
+  const bond = () => { const G = town(); G.S.loans.push({ k: 'bond', a: 5e6, p: 5e6, r: .006, e: 30000, n: 3, y: 0, x: 0, f: 0, s: 0 }); G.S.money = 2e7; return G; }, A = bond(), Z = bond(), T = town(); T.S.money = 2e7;
+  months(A, 3); assert.equal(A.S.loans.length, 0); assert.ok(Math.abs(months(T, 3).S.money - A.S.money - 5e6 - 90000) < 5); months(Z, 2); Z.S.money = 1e6; months(Z, 1); assert.equal(Z.S.loans[0].k, 'vikas'); assert.equal(Z.S.togo(Z.S.loans[0]), 36); assert.ok(Z.S.money > 0);
+};
+tests['a loan from before the banks keeps its terms'] = () => {
+  const G = town(), o = G.Store.check(CITIES[1][1]), twin = town(); o.S.loan = 1e6; G.Store.apply(o); assert.equal(G.S.loan, 1e6); assert.equal(G.S.loans.length, 0); assert.ok(Math.abs(twin.S.book.flow - G.S.book.flow - 8000) < 1); months(G, 2); assert.equal(G.S.loan, 1e6);
+};
+tests['loans are saved, and a city without any saves as it did before'] = () => {
+  const G = town(); assert.ok(!('loans' in G.S.save()) && !('credit' in G.S.save())); G.S.borrow('sahkari', 100000, 2); months(G, 1); const s = G.Store.pack(), H = town(); open(H, s); assert.equal(JSON.stringify([H.S.loans, H.S.credit]), JSON.stringify([G.S.loans, G.S.credit])); assert.equal(H.S.togo(H.S.loans[0]), 23);
+  const N = town(); N.Store.built = 100; const o = N.Store.check(s); o.b = 200; assert.equal(N.Store.tooNew(o), false, 'a newer game with the same banks'); o.S.loans[0].k = 'moonbank'; assert.equal(N.Store.tooNew(o), true, 'a bank this version does not know');
+};
+tests['a trick city cannot have a trick loan'] = () => {
+  const G = town(), o = G.Store.check(CITIES[1][1]); o.S.loans = [{ k: '"><script>', a: 'x', p: 5000, r: 'y', e: 900, n: 1e9 }, { k: 'sahkari', p: -5, e: 1 }, null, 7]; o.S.credit = { miss: ['<b>', 1e99], done: '<i>' }; G.Store.apply(o);
+  assert.equal(G.S.loans.length, 1); assert.equal(G.S.loans[0].k, 'sahkari'); for (const L of G.S.loans) for (const [k, v] of Object.entries(L)) assert.ok(k === 'k' || Number.isFinite(v), k); assert.ok(G.S.credit.miss.every(Number.isFinite) && Number.isFinite(G.S.credit.done)); G.S.rating(); months(G, 1);
+};
+tests['banks lend more to a better city, and never to nobody'] = () => {
+  const most = G => Math.max(...G.D.BANKS.flatMap(b => b.yrs.map(y => G.S.offer(b, y).max))), small = town(), big = game(), none = game(); open(big, CITIES[0][1]); none.S.reset({}); assert.ok(most(small) >= 100000); assert.ok(most(big) > most(small) * 20); assert.equal(most(none), 0);
+  for (const G of [small, big]) for (const b of G.D.BANKS) for (const y of b.yrs) { const o = G.S.offer(b, y); assert.ok(o.max % b.step === 0 && (o.max === 0) === !!o.why && o.max <= b.max); }
+};
+
 let bad = 0;
 for (const [name, f] of Object.entries(tests)) try { f(); console.log('ok   ' + name); } catch (e) { bad++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').slice(0, 25).join('\n     ')); }
 console.log(bad ? '\n' + bad + ' failed. Publishing now would break cities that people are playing. See "Changing the game without breaking cities" in README.md.' : '\nAll ' + Object.keys(tests).length + ' passed. Old cities are safe.'); process.exit(bad ? 1 : 0);

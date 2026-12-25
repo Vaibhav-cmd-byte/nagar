@@ -162,7 +162,8 @@ D.MSG = {
   kites: ['Woh kaata! Cut six kites from this roof.', 'Neck hurts, fingers cut, heart full.'],
   fog: ['Fog so thick I said namaste to a scooter.', 'Train is only nine hours late. Miracle.'],
   rain: ['First rain! Pakora stall has a line till the chauraha.', 'Umbrella flew to the next locality.'],
-  heat: ['Even my shadow went indoors.', '45 degrees. The road is making dosa.']
+  heat: ['Even my shadow went indoors.', '45 degrees. The road is making dosa.'],
+  loan: ['Bank ka notice city office ke gate pe laga hai. Log selfie le rahe hain.', 'City ki EMI bounce ho gayi. Meri bhi. Full support.']
 };
 
 /* ---------- Goals, in order. v returns progress. ---------- */
@@ -197,6 +198,19 @@ D.GOALS = [
   { k: 'dig', t: 'Dig a tunnel', g: 1, v: s => s.done.dig || 0, tool: 'tunnel', r: 2500000, why: 'Straight under the river, if you dare.' }
 ];
 D.RANKS = [[0, 'Khaali zameen'], [50, 'Mohalla'], [800, 'Kasba'], [2000, 'Nagar'], [5000, 'Shehar'], [10000, 'Mahanagar'], [25000, 'Rajdhani']];
+
+/* ---------- Who lends money to a city ----------
+   at: people it takes before they open. min, max: the least they lend, and the most a city may owe them. rate: interest a year, in percent, with a BBB rating.
+   yrs: how long you can take. ok: the weakest rating they accept, as a place in D.GRADES. save: 1 when the EMI must fit in what the city saves each month.
+   bond: 1 when only interest goes out, and the whole sum on the last day. Loans remember their lender by k, so never rename one. */
+D.BANKS = [
+  { k: 'sahkari', n: 'Sahkari Bank', at: 50, min: 100000, max: 1000000, step: 50000, rate: 12, yrs: [1, 2, 3], ok: 6, d: 'Small and quick. Lends against tax income, even when the city loses money.' },
+  { k: 'vikas', n: 'Nagar Vikas Bank', at: 800, min: 500000, max: 10000000, step: 100000, rate: 9.5, yrs: [3, 5, 7], ok: 4, save: 1, d: 'Bigger and cheaper. The EMI has to fit in what the city saves each month.' },
+  { k: 'bond', n: 'City bond', at: 5000, min: 5000000, max: 50000000, step: 1000000, rate: 7.8, yrs: [5, 10], ok: 2, save: 1, bond: 1, d: 'Savers all over the country lend to you. Only interest goes out each month, then the whole sum on the last day.' }
+];
+D.FEE = .01;                   // the banks keep this part of every loan
+/* Credit rating: letters, points it takes, the same in a word, and what it adds to the interest */
+D.GRADES = [['AAA', 95, 'excellent', -1], ['AA', 85, 'very good', -.7], ['A', 72, 'good', -.4], ['BBB', 58, 'fair', 0], ['BB', 45, 'shaky', 1], ['B', 30, 'weak', 2.5], ['C', 0, 'very weak', 5], ['D', -1e9, 'nobody lends', 5]];
 
 /* ---------- Festivals and seasons ---------- */
 D.FEST = [

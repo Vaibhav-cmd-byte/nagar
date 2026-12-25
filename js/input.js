@@ -16,7 +16,7 @@ I.tapAt = (k, t) => {
   const d = D.TOOLS[k]; if (!S.open(d)) return UI.toast('info', d.n + ' opens at ' + U.num(d.at) + ' people'); if (!I.fits(k, t)) return UI.toast('info', k === 'rob' ? 'It needs straight road on both sides of the tracks' : 'It does not fit here'); if (!S.can(d.cost)) return broke(d.cost);
   W.begin(); W.setTile(PULL[k][0], t, PULL[k][1]); S.pay(d.cost); W.commit(d.cost); if (k === 'signal' || k === 'circle') S.done.junc++; if (k === 'rob') S.done.rob++; if (k === 'mstn') S.log.push(Math.min(255, S.t / 24 | 0), 210, t % N, t / N | 0, 2, 0); if (G.Snd) G.Snd.place(); buzz(); S.refresh(); UI.refresh(); UI.hud();
 };
-const broke = c => { if (G.Snd) G.Snd.no(); UI.toast('bad', 'Not enough money', 'You need ' + U.money(c - S.money) + ' more.', { open: 'budget' }); };
+const broke = c => { if (G.Snd) G.Snd.no(); UI.toast('bad', 'Not enough money', 'You need ' + U.money(c - S.money) + ' more. Tap for a loan.', { open: 'budget' }); };
 const buzz = () => { try { if (navigator.vibrate) navigator.vibrate(9); } catch (e) { } };
 /* Tunnels are only drawn while you can do something with them */
 const dug = () => { const L = []; for (let t = 0; t < T; t++) if (W.lev[t] === 2 && !W.ramp[t]) L.push([t, ...COL.dug, .5, 1]); return L; };
@@ -54,7 +54,7 @@ const move = (x, y) => {
     const step = Math.max(Math.abs(tx - px), Math.abs(tz - pz), 1); for (let s = 0; s <= step; s++) { const cx = Math.round(px + (tx - px) * s / step), cz = Math.round(pz + (tz - pz) * s / step), r = k === 'bank' ? 2 : 0; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (W.inside(cx + i, cz + j)) { const t = (cz + j) * N + cx + i; if (k === 'bank' ? W.kind[t] === 2 && W.wall[t] !== d.v && !W.road[t] : k === 'brush' ? W.canZone(t) && !W.zone[t] && W.tree[t] < 3 : any(t)) q.set.add(t); } }
     const c = k === 'clear' ? COL.bad : COL.ok, L = [...q.set]; R.setTiles(L.map(t => [t, ...c, .58, 1])); q.cost = L.length * d.cost; UI.hint(L.length ? L.length + ' plots, ' + U.money(q.cost) : k === 'bank' ? 'Paint on the river edge' : 'Nothing here', !S.can(q.cost));
   } else if (k === 'tap') { const L = spots(); let b = -1, bd = 7; for (const t of L) { const e = Math.hypot(t % N + .5 - g[2], (t / N | 0) + .5 - g[3]); if (e < bd) { bd = e; b = t; } } q.t = bd < 1.9 ? b : -1; R.setTiles(L.map(t => t === q.t ? [t, ...COL.ok, .9] : [t, ...COL.sun, .62])); UI.hint(q.t >= 0 ? U.money(d.cost) + ', release to build' : L.length ? 'Tap a marked spot' : 'No spot in view', q.t < 0); }
-  else { const f = W.fit(d.id, tx, tz); if (f.ok && !S.can(d.cost)) { f.ok = 0; f.why = 'Not enough money'; } q.f = f; R.setGhost({ k: d.k, f }); UI.hint(f.ok ? U.money(d.cost) + ', release to build' : f.why, !f.ok); }
+  else { const f = W.fit(d.id, tx, tz); if (f.ok && !S.can(d.cost)) { f.ok = 0; f.poor = 1; f.why = 'Not enough money'; } q.f = f; R.setGhost({ k: d.k, f }); UI.hint(f.ok ? U.money(d.cost) + ', release to build' : f.why, !f.ok); }
 };
 const any = t => W.bid[t] ? !D.B[W.bt[W.bid[t] - 1]].fixed : W.lev[t] || W.road[t] || W.met[t] || W.zone[t] || W.wall[t] || W.tree[t];
 const commit = () => {
@@ -70,7 +70,7 @@ const commit = () => {
   else if (k === 'bank' || k === 'brush') { const L = [...q.set]; if (L.length) { if (!S.can(q.cost)) { broke(q.cost); return after(); } W.begin(); for (const t of L) if (k === 'bank') W.setTile('wall', t, d.v); else W.setTile('tree', t, W.tree[t] + 1); S.pay(q.cost); W.commit(q.cost); if (d.v === 2) S.done.ghat += L.length; W.rev.b++; if (G.Snd) G.Snd.place(); done = 1; } }
   else if (k === 'clear') { let n = 0; W.begin(); const top = new Set([...q.set].filter(t => W.lev[t] === 1 || W.ramp[t])); for (const t of q.set) { if (top.has(t)) { if (W.lev[t]) n += W.cutUp(t); continue; } const b = W.bid[t] - 1; if (b >= 0) { S.logDel(b); S.gen[b]++; } if (W.removeAt(t)) n++; } if (n) { const c = n * d.cost; S.pay(c); W.commit(c); W.reaccess(); if (G.Snd) G.Snd.clear(); done = 1; } else W.commit(0, false); }
   else if (k === 'tap') { if (q.t >= 0) { I.tapAt(UI.tool, q.t); done = 1; } }
-  else if (q.f) { if (!q.f.ok) { if (G.Snd) G.Snd.no(); UI.toast('info', q.f.why); return after(); } W.begin(); const b = W.build(d.id, q.f); S.gen[b]++; S.logB(b); S.pay(d.cost); W.commit(d.cost); if (G.Snd) G.Snd.place(); done = 1; if (d.uniq || d.cost > 7e5) { buzz(); S.refresh(); return UI.pick(null); } }
+  else if (q.f) { if (!q.f.ok) { if (q.f.poor) broke(d.cost); else { if (G.Snd) G.Snd.no(); UI.toast('info', q.f.why); } return after(); } W.begin(); const b = W.build(d.id, q.f); S.gen[b]++; S.logB(b); S.pay(d.cost); W.commit(d.cost); if (G.Snd) G.Snd.place(); done = 1; if (d.uniq || d.cost > 7e5) { buzz(); S.refresh(); return UI.pick(null); } }
   if (done) { buzz(); S.refresh(); } after();
 };
 const after = () => { UI.hint(); I.mark(); UI.hud(); if (UI.view) UI.paint(); };

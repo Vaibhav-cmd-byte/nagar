@@ -70,7 +70,7 @@ const swap = (text, at, step, to, top) => { const q = U.unb64(text); let gone = 
 St.tooNew = o => {
   if (o.v > St.V) return true; if (!(o.b > St.built)) return false;
   const s = o.S, mine = S.save(), q = U.unb64(o.W.B), used = new Set(), lacks = (L, has) => (L || []).some(k => !has(k)); for (let i = 0; i < q.length; i += 14) used.add(o.K[q[i]]);
-  return lacks([...used], k => D.T[RENAMED[k] || k]) || lacks(Object.keys(o.W.L), k => W[k]) || lacks(Object.keys(s), k => k in mine) || lacks(s.goals, k => D.GOALS.some(g => g.k === k)) || (s.ruleK || []).some((k, i) => !D.RULES.some(r => r.k === k) && s.rules.some(r => r >> i & 1));
+  return lacks([...used], k => D.T[RENAMED[k] || k]) || lacks(Object.keys(o.W.L), k => W[k]) || lacks(Object.keys(s), k => k in mine || S.KEEP.includes(k)) || lacks((s.loans || []).map(L => L.k), k => D.BANKS.some(b => b.k === k)) || lacks(s.goals, k => D.GOALS.some(g => g.k === k)) || (s.ruleK || []).some((k, i) => !D.RULES.some(r => r.k === k) && s.rules.some(r => r >> i & 1));
 };
 /* Puts a save into the running game, and returns how many of its buildings no longer exist. Throws when the save makes no sense. */
 St.apply = o => {

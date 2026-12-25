@@ -10,12 +10,12 @@ S.svD = D.SVC.map(() => new Uint16Array(T2).fill(65535)); S.svS = D.SVC.map(() =
 S.busD = new Uint8Array(T).fill(255); S.metD = new Uint8Array(T).fill(255); S.metS = new Uint8Array(T); S.comp = new Uint16Array(T2); S.scc = S.comp; S.main = 0;
 S.reach = new Float32Array(MB); S.cmt = new Float32Array(MB); S.od = []; S.hod = [];
 S.gen = new Uint16Array(MB);
-let rnd = U.rng(5), tickN = 0, cur = 0;
+let rnd = U.rng(5), tickN = 0, cur = 0, sms = -1;
 
 S.reset = opt => {
   const o = opt || {};
   Object.assign(S, {
-    mode: o.mode || 'fresh', name: o.name || 'Kanpur', t: 8, speed: 1, money: o.mode === 'free' ? 1e9 : 4000000, loan: 0, free: o.mode === 'free', tax: { R: 9, C: 9, I: 9 },
+    mode: o.mode || 'fresh', name: o.name || 'Kanpur', t: 8, speed: 1, money: o.mode === 'free' ? 1e9 : 4000000, loan: 0, loans: [], credit: { miss: [], cut: [], done: 0 }, free: o.mode === 'free', tax: { R: 9, C: 9, I: 9 },
     pop: 0, workers: 0, employed: 0, jobs: 0, filled: 0, jobsC: 0, jobsI: 0, homeCap: 0, dem: [1, .6, .7], mood: 60, river: 62, riverT: 62, level: -.25, sev: .3, rain: 0, rainT: 0, rainLeft: 0, fog: 0, temp: 28, fest: null,
     cover: { water: 0, health: 0, school: 0, safety: 0, fire: 0, safai: 0 }, pw: { sup: 0, dem: 0, cut: 0 }, tour: 0, jam: 0, jamAt: -1, busR: 0, metR: 0, metroStn: 0, busCap: 0, aqi: 0,
     done: { road: 0, zR: 0, zC: 0, zI: 0, follow: 0, junc: 0, ghat: 0, rob: 0, dolphin: 0 }, gi: 0, mods: [], hist: [], feed: [], notes: [], ev: null, evLast: -30, evSeen: {}, rank: 0, lastNet: 0, book: {}, lost: null, whistle: 0, cows: 0, unread: 0, left: 0, passes: 0, sew: null, eff: null, jamV: 0, anyStop: false, wetHomes: 0, best: 0, log: [], prob: {}, probB: {}, acc: 0, floodRev: 1, viewRev: 1, seed: o.seed || 1, won: 0,
@@ -25,7 +25,7 @@ S.reset = opt => {
   for (const a of [S.vc, S.load, S.air, S.val, S.fl, S.comp]) a.fill(0);
   S.tc.fill(8); S.svD.forEach(a => a.fill(65535)); S.svS.forEach(a => a.fill(0)); S.busD.fill(255); S.metD.fill(255);
   S.reach.fill(0); S.cmt.fill(0); S.od = []; S.hod = []; S.gen.fill(0);
-  cp = null; tickN = 0; cur = 0; rnd = U.rng(S.seed * 31 + 7); revs.cand = revs.comp = revs.met = -1; probAcc = {}; probEx = {};
+  cp = null; tickN = 0; cur = 0; rnd = U.rng(S.seed * 31 + 7); revs.cand = revs.comp = revs.met = -1; probAcc = {}; probEx = {}; sms = -1;
 };
 S.monAbs = () => 9 + Math.floor(S.t / 24);
 S.mon = () => S.monAbs() % 12;
@@ -491,22 +491,85 @@ function ledger() {
   let gh = 0; for (let t = 0; t < T; t++) { if (W.road[t]) k.roads += [0, 40, 90, 220][W.road[t]] * (W.wet(t) ? 4 : 1); if (W.lev[t]) k.roads += W.lev[t] === 1 ? 600 : 900; if (W.stop[t]) k.transit += 1000; if (W.met[t]) k.transit += W.met[t] === 2 ? 9000 : 700; if (W.wall[t] === 2) { gh++; k.places += 300; } if (W.wall[t] === 1) k.supply += 150; }
   k.roads = Math.max(0, k.roads - (W.hwy || 0));      // the state pays for the old highway
   S.tour = tour * U.lerp(.5, 1.25, S.river / 100) + gh * 5 * (S.river / 60) + (S.done.dolphin ? 300 : 0); if (S.fest) S.tour *= 1.25; if (S.pop < 100) S.tour = 0;
-  S.busCap = S.anyStop ? bus : 0; k.homes *= S.tax.R / 9; k.shops *= S.tax.C / 9; k.mills *= S.tax.I / 9; k.visitors = S.tour * 95; k.tickets = S.ride ? 0 : S.busR * 70 + S.metR * 260; for (let l = 0; l < W.locN.length; l++) if (S.rules[l]) for (const r of D.RULES) if (r.c && S.ruleL(l, r.k)) k.rules += r.c * S.locP[l]; k.loan = S.loan * .008; k.office = S.pop * 15 + .5 * Math.pow(S.pop, 1.42);
-  k.inc = k.homes + k.shops + k.mills + k.visitors + k.tickets; k.exp = k.supply + k.care + k.transit + k.places + k.roads + k.loan + k.office + k.rules; k.net = k.inc - k.exp;
+  S.busCap = S.anyStop ? bus : 0; k.homes *= S.tax.R / 9; k.shops *= S.tax.C / 9; k.mills *= S.tax.I / 9; k.visitors = S.tour * 95; k.tickets = S.ride ? 0 : S.busR * 70 + S.metR * 260; for (let l = 0; l < W.locN.length; l++) if (S.rules[l]) for (const r of D.RULES) if (r.c && S.ruleL(l, r.k)) k.rules += r.c * S.locP[l]; k.loan = S.loan * .008 + S.emis(); k.office = S.pop * 15 + .5 * Math.pow(S.pop, 1.42);
+  k.inc = k.homes + k.shops + k.mills + k.visitors + k.tickets; k.exp = k.supply + k.care + k.transit + k.places + k.roads + k.loan + k.office + k.rules; k.net = k.inc - k.exp; k.flow = k.net + S.emis();      // flow is what moves by the hour, before the EMIs on the 1st
   const tech = S.count('inst') ? .65 : 1, us = Math.max(0, S.pop - sew), ui = Math.max(0, ind * tech * (1 + S.m('eff')) - eff);
   S.sew = { made: S.pop, clean: Math.min(S.pop, sew), left: us }; S.eff = { made: ind * tech * (1 + S.m('eff')), clean: Math.min(ind, eff), left: ui };
   const mm = S.mon(); S.riverT = U.clamp(88 * Math.exp(-(us * .85 + ui * 6) / 7600) + (mm >= 6 && mm <= 8 ? 6 : 0), 2, 98);
   let any = 0; for (let t = 0; t < T; t++) if (W.stop[t]) any++; S.anyStop = any > 1;
 }
 
+/* ---------- Loans ----------
+   S.loans holds { k: lender, a: borrowed, p: still owed, r: interest a month, e: EMI, n: EMIs agreed, y: EMIs paid, x: missed in a row, f: EMIs the bank still takes by force, s: 1 once the EMI was made smaller }.
+   EMIs go out when the month turns. S.loan is the older kind from the first versions of the game: interest only, paid back whenever you like. Nobody can take a new one.
+   S.credit remembers miss and cut, the months in which an EMI bounced or was made smaller, and done, how many loans were paid back. */
+S.bank = k => D.BANKS.find(b => b.k === k) || D.BANKS[0];
+S.emi = (p, r, n) => p * r / (1 - Math.pow(1 + r, -n));
+S.due = (L, all) => { const i = L.p * L.r; return S.bank(L.k).bond ? i + (all && L.y >= L.n - 1 ? L.p : 0) : Math.min(L.e, L.p + i); };      // all: with the big sum on a bond's last day
+S.emis = () => S.loans.reduce((a, L) => a + S.due(L), 0);
+S.owed = () => S.loans.reduce((a, L) => a + L.p, S.loan);
+S.togo = L => S.bank(L.k).bond ? L.n - L.y : L.p * L.r >= L.e ? 999 : Math.max(1, Math.ceil(-Math.log(1 - L.p * L.r / L.e) / Math.log(1 + L.r) - 1e-4));
+S.nextMonth = () => D.MONTHS[(S.mon() + 1) % 12];
+/* What the banks think of the city, with every reason. i is the place in D.GRADES. */
+S.rating = () => {
+  const k = S.book, inc = k.inc || 0, net = (k.net || 0) + (k.loan || 0), owe = S.owed(), now = S.monAbs(), L = [], add = (v, t, fix) => { if (Math.abs(v) >= .5) L.push({ v, t, fix }); };
+  if (inc > 0) add(U.clamp(net / inc, -.5, .5) * 40, net >= 0 ? 'Saves ' + U.money(net, 1) + ' a month before EMIs' : 'Loses ' + U.money(-net, 1) + ' a month before EMIs', net < 0 ? 'tax' : null); else add(-20, 'No tax income yet');
+  add(20 * U.sat(Math.log10(Math.max(1, S.pop) / 100) / Math.log10(250)), U.num(S.pop) + ' people pay taxes here');
+  if (owe > 0) add(-25 * Math.min(1.5, owe / Math.max(1, inc * 12)), 'Owes ' + U.money(owe) + (inc > 0 ? ', as much as it earns in ' + Math.max(1, Math.round(owe / inc)) + ' months' : ''));
+  if (S.money < 0) add(-10, 'The treasury is in minus'); else add(8 * U.sat((S.money - owe) / Math.max(1, (k.exp || 0) * 6)), 'Savings in the treasury');
+  const fade = M => -M.reduce((a, q) => a + 16 * U.sat(1 - (now - q) / 24), 0), m = S.credit.miss.filter(q => now - q < 24).length; add(fade(S.credit.miss), m + (m > 1 ? ' EMIs' : ' EMI') + ' missed in the last two years'); add(fade(S.credit.cut), 'Had to ask for a smaller EMI');
+  add(S.credit.done ? Math.min(12, S.credit.done * 4) : -6, S.credit.done > 1 ? 'Paid back ' + S.credit.done + ' loans' : S.credit.done ? 'Paid back a loan' : 'Has not paid back a loan yet');
+  const sum = L.reduce((a, q) => a + q.v, 40), i = S.loans.some(q => q.f) ? 7 : D.GRADES.findIndex(g => sum >= g[1]); return { i, g: D.GRADES[i][0], w: D.GRADES[i][2], sum, L };
+};
+/* What lender B offers for this many years: { rate, r, n, max }, or why not. EMIs together may take 40% of the income. */
+S.offer = (B, yrs, R = S.rating()) => {
+  const k = S.book, inc = k.inc || 0, net = (k.net || 0) + (k.loan || 0), now = S.emis() + S.loan * .008, own = S.loans.reduce((a, L) => a + (L.k === B.k ? L.p : 0), 0), rate = Math.round((B.rate + D.GRADES[R.i][3]) * 10) / 10, r = rate / 1200, n = yrs * 12, no = why => ({ why, rate, r, n, max: 0 });
+  if (S.best < B.at) return Object.assign(no('At ' + U.num(B.at) + ' people'), { small: 1 }); if (S.loans.some(L => L.f)) return no('No bank lends while one has sent you a notice.'); if (R.i > B.ok) return no('Needs a ' + D.GRADES[B.ok][0] + ' rating. You have ' + R.g + '.');
+  if (S.loans.length > 4) return no('Five loans are enough. Pay one back first.'); if (B.save && net <= 0) return no('The city has to save money each month first.');
+  const room = Math.min(inc * .4, B.save ? net / 1.2 : 1e12) - now, most = Math.floor(Math.min(B.max - own, B.bond ? Math.min(room / r, net * n * .6) : room / S.emi(1, r, n)) / B.step) * B.step;
+  return most >= B.min ? { rate, r, n, max: most } : no(B.max - own < B.min ? 'You owe them as much as they lend.' : B.save ? 'The city saves too little for another EMI.' : 'Your income is too small for another EMI.');
+};
+S.borrow = (k, a, yrs) => {
+  const B = S.bank(k), o = S.offer(B, yrs); if (S.free || !B.yrs.includes(yrs) || !(a >= B.min && a <= o.max)) return null;
+  const L = { k: B.k, a, p: a, r: o.r, e: Math.ceil(B.bond ? a * o.r : S.emi(a, o.r, o.n)), n: o.n, y: 0, x: 0, f: 0, s: 0 }; S.loans.push(L); S.money += a - Math.round(a * D.FEE); ledger(); return L;
+};
+const settled = L => { S.loans = S.loans.filter(q => q !== L); if (L.y > 5) S.credit.done++; S.note('good', 'Loan paid back', S.bank(L.k).n + ' has closed the file on ' + U.money(L.a) + '.' + (L.y > 5 ? ' Your rating goes up.' : '')); };
+/* Pay back early, all or a part. The EMI stays, so the loan ends sooner. */
+S.prepay = (L, a) => { a = Math.min(a, L.p, S.money); if (!(a > 0)) return 0; L.p -= a; S.money -= a; if (L.p < 1) settled(L); ledger(); return a; };
+/* Ask for a smaller EMI: twice the time and 2% a year more, once per loan. The rating takes it as badly as a missed EMI. */
+S.eased = L => { const m = Math.min(120, S.togo(L) * 2), r = L.r + .02 / 12; return { m, r, e: Math.ceil(S.emi(L.p, r, m)) }; };
+S.ease = L => { if (L.s || S.bank(L.k).bond) return; const q = S.eased(L); L.r = q.r; L.e = q.e; L.n = L.y + q.m; L.s = 1; L.x = L.f = 0; S.credit.cut.push(S.monAbs()); ledger(); };
+function bills() {
+  let bounced = false; const now = S.monAbs(), next = S.nextMonth(); for (const k of ['miss', 'cut']) S.credit[k] = S.credit[k].filter(q => now - q < 24);
+  for (const L of S.loans.slice()) {
+    const B = S.bank(L.k), i = L.p * L.r, due = S.due(L, 1);
+    if (S.money >= due || L.f) {
+      S.money -= due; L.p += i - due; L.y++; L.x = 0; if (L.f && !--L.f) S.note('good', B.n + ' takes the notice back', 'Six EMIs in a row have arrived. Keep it up and the rating recovers.');
+      if (L.p < 1) settled(L); else if (L.y === 1) S.note('info', 'First EMI paid', U.money(due) + ' to ' + B.n + '. The next one goes out on 1 ' + next + '.'); else if (B.bond && L.n - L.y === 3) S.note('info', 'The bond ends in three months', 'Have ' + U.money(L.p) + ' in the treasury by then.', { open: 'bank' });
+      continue;
+    }
+    S.credit.miss.push(now); bounced = true;
+    if (B.bond && L.y >= L.n - 1) { Object.assign(L, { k: 'vikas', p: L.p + i, r: L.r + .0025, n: 36, y: 0, x: 0, s: 1 }); L.e = Math.ceil(S.emi(L.p, L.r, 36)); S.note('bad', 'The bond came due', 'The treasury could not cover it. It is now a loan with 36 EMIs of ' + U.money(L.e) + '.', { open: 'bank' }); continue; }
+    const fee = Math.max(500, Math.round(due * .02)), had = U.money(Math.max(0, S.money)); L.p += i + fee; L.x++; if (!B.bond && L.p * L.r > L.e * .9) L.e = Math.ceil(S.emi(L.p, L.r, L.n));
+    if (L.x < 3) S.note('bad', 'EMI bounced', B.n + ' wanted ' + U.money(due) + ' and the treasury had ' + had + '. Late fee: ' + U.money(fee) + '.', { open: 'bank' });
+    else { L.f = 6; S.mod('mood', -4, 6, 'Bank notice on the city office gate'); S.note('bad', 'Notice from ' + B.n, 'Three EMIs missed. For six months it takes its money first, even from an empty treasury.', { open: 'bank' }); }
+  }
+  return bounced;
+}
+/* The bank writes in the afternoon when tonight's EMI will not be covered */
+function remind() {
+  if (!S.loans.length || S.hr() < 13 || sms === S.monAbs()) return; sms = S.monAbs(); const due = S.loans.reduce((a, L) => a + (L.f ? 0 : S.due(L, 1)), 0), left = S.money + (S.book.flow || 0) * (24 - S.hr()) / 24;
+  if (left < due) S.note('info', 'SMS from the bank', 'EMI of ' + U.money(due) + ' goes out on 1 ' + S.nextMonth() + '. You will be ' + U.money(due - left) + ' short.', { open: 'bank' });
+}
+
 /* ---------- The month turns ---------- */
 function month() {
-  const n = S.book.net || 0; S.lastNet = n;
+  const bounced = bills(), n = S.book.net || 0; S.lastNet = n;
   S.hist.push({ p: S.pop, m: Math.round(S.money), n: Math.round(n), h: Math.round(S.mood), r: Math.round(S.river), j: Math.round(S.jam * 100) }); if (S.hist.length > 240) S.hist.shift();
   const m = S.mon();
   if (m === 5) { S.sev = .24 + rnd() * .24; S.note('info', 'Monsoon forecast: ' + (S.sev > .4 ? 'heavy' : S.sev > .32 ? 'normal' : 'light'), S.sev > .4 ? 'Low land near the Ganga will flood. Embank it or stay away.' : 'Watch the plots closest to the river.'); }
   if (S.fest) S.note('fest', S.fest.n, S.fest.d);
-  if (S.money < 0 && !S.free) S.note('bad', 'The treasury is empty', S.loan ? 'Raise taxes or remove what you do not need' : 'Take a loan or raise taxes in the budget', { open: 'budget' });
+  if (S.money < 0 && !S.free && !bounced) S.note('bad', 'The treasury is empty', S.owed() ? 'Raise taxes or remove what you do not need' : 'Take a loan or raise taxes', { open: 'budget' });
   S.onMonth && S.onMonth();
 }
 function maybeEvent() {
@@ -529,12 +592,12 @@ function goals() {
 }
 S.unlocks = (a, b) => { const L = B.concat(Object.values(D.TOOLS)).filter(d => d.at > a && d.at <= b).map(d => d.n); return L.length ? 'New: ' + L.slice(0, 4).join(', ') + (L.length > 4 ? ' and more' : '') : 'More people, more stories.'; };
 const PK = { water: 'water', power: 'power', jam: 'jam', safai: 'safai', health: 'health', school: 'school', safety: 'safety', fire: 'fire', air: 'air', jobs: 'jobs', tax: 'tax', flood: 'flood', river: 'river', shops: 'shops', staff: 'staff' };
-const FIX = { water: 'tanki', power: 'sub', safai: 'safai', health: 'clinic', school: 'school', safety: 'chowki', fire: 'fire', air: 'trees', jobs: 'zI', flood: 'bund', river: 'etp', shops: 'zR', staff: 'zR', jam: 'traffic', tax: 'tax' };
+const FIX = { water: 'tanki', power: 'sub', safai: 'safai', health: 'clinic', school: 'school', safety: 'chowki', fire: 'fire', air: 'trees', jobs: 'zI', flood: 'bund', river: 'etp', shops: 'zR', staff: 'zR', jam: 'traffic', tax: 'tax', loan: 'bank' };
 function people() {
   const P = probAcc, X = probEx; probAcc = {}; probEx = {}; S.prob = P; S.probB = X;
   if (S.pop < 20) return;
   const L = []; let tot = 0; for (const k in P) if (PK[k] && P[k] > S.pop * 1.2) { const rec = S.feed.slice(0, 3).some(f => f.k === k) ? .12 : 1; L.push([k, P[k] * rec]); tot += P[k] * rec; }
-  const m = S.mon(), calm = []; if (S.fest && D.MSG[S.fest.k]) calm.push(S.fest.k, S.fest.k); if (S.rain > .3) calm.push('rain'); if (S.temp > 39) calm.push('heat'); if (S.fog > .5) calm.push('fog'); if (S.mood > 60) calm.push('good'); if (S.river > 72) calm.push('clean');
+  const m = S.mon(), calm = []; if (S.fest && D.MSG[S.fest.k]) calm.push(S.fest.k, S.fest.k); if (S.rain > .3) calm.push('rain'); if (S.temp > 39) calm.push('heat'); if (S.fog > .5) calm.push('fog'); if (S.mood > 60) calm.push('good'); if (S.river > 72) calm.push('clean'); if (S.loans.some(L => L.x || L.f)) calm.push('loan', 'loan', 'loan');
   const bad = tot / Math.max(1, S.pop); let k = '', b = -1;
   if (L.length && rnd() < U.clamp(bad / 14, .2, .82)) { let r = rnd() * tot; for (const [q, v] of L) { r -= v; if (r <= 0) { k = q; break; } } b = X[k]; }
   else if (calm.length) { k = U.pick(calm, Math.floor(rnd() * 99)); for (let i = 0; i < 60 && b < 0; i++) { const c = Math.floor(rnd() * W.nb); if (W.bt[c] === 1 && W.bo[c] > 1 && W.bs[c] === 1) b = c; } }
@@ -582,13 +645,13 @@ S.tick = () => {
   env();
   if (tickN % 3 === 0) networks();
   const r = tickN % 12;
-  if (r < 6) service(r); else if (r === 6) power(); else if (r === 7) demand(); else if (r === 8) ledger(); else if (r === 9) goals(); else if (r === 10) { S.mods = S.mods.filter(m => m.u > S.t); if (S.lost && S.t > S.lost.until) { S.lost = null; S.note('good', 'Chintu is home', 'A chaiwala brought him back, full of samosas.'); } if (S.pop > 0 || S.free) maybeEvent(); }
+  if (r < 6) service(r); else if (r === 6) power(); else if (r === 7) demand(); else if (r === 8) ledger(); else if (r === 9) goals(); else if (r === 10) { S.mods = S.mods.filter(m => m.u > S.t); if (S.lost && S.t > S.lost.until) { S.lost = null; S.note('good', 'Chintu is home', 'A chaiwala brought him back, full of samosas.'); } if (S.pop > 0 || S.free) maybeEvent(); remind(); }
   if (tickN % 30 === 11) airAndValue();
   if (tickN % 24 === 3) people();
   grow();
   const n = Math.ceil(W.nb / 12); for (let i = 0; i < n && W.nb; i++) { cur = (cur + 1) % W.nb; if (W.bt[cur]) turn(cur); }
   if (newAcc || W.accRev !== W.rev.road + W.rev.b) { newAcc = 0; W.reaccess(); }
-  if (!S.free) S.money += (S.book.net || 0) / 240;
+  if (!S.free) S.money += (S.book.flow || 0) / 240;
   S.river += (S.riverT - S.river) * .0011;
   if (S.mon() !== m0) month();
 };
@@ -601,12 +664,16 @@ const goalsQuiet = () => { S.rank = D.RANKS.reduce((a, q, i) => S.best >= q[0] ?
 S.refresh = () => { networks(); candidates(); };
 
 /* ---------- Saving ---------- */
-const KEEP = ['mode', 'name', 't', 'money', 'loan', 'free', 'tax', 'mood', 'river', 'sev', 'rain', 'rainT', 'rainLeft', 'done', 'gi', 'mods', 'hist', 'evLast', 'evSeen', 'rank', 'lastNet', 'whistle', 'best', 'seed', 'lost', 'won', 'feed', 'rules', 'fund', 'ride'];
-/* Goals and mohalla rules are kept by name as well as by number, so adding, moving or removing some in data.js puts nobody on the wrong one */
-S.save = () => { const o = { v: 1 }; for (const k of KEEP) o[k] = S[k]; o.goals = D.GOALS.slice(0, S.gi).map(g => g.k); o.ruleK = D.RULES.map(r => r.k); o.log = U.b64(Uint8Array.from(S.log)); return o; };
+const KEEP = S.KEEP = ['mode', 'name', 't', 'money', 'loan', 'loans', 'credit', 'free', 'tax', 'mood', 'river', 'sev', 'rain', 'rainT', 'rainLeft', 'done', 'gi', 'mods', 'hist', 'evLast', 'evSeen', 'rank', 'lastNet', 'whistle', 'best', 'seed', 'lost', 'won', 'feed', 'rules', 'fund', 'ride'];
+/* Goals and mohalla rules are kept by name as well as by number, so adding, moving or removing some in data.js puts nobody on the wrong one.
+   A city that never went to a bank saves as it did before there were banks, so an app that was not updated yet still opens it. */
+S.save = () => { const o = { v: 1 }; for (const k of KEEP) o[k] = S[k]; if (!S.loans.length && !S.credit.miss.length && !S.credit.cut.length && !S.credit.done) { delete o.loans; delete o.credit; } o.goals = D.GOALS.slice(0, S.gi).map(g => g.k); o.ruleK = D.RULES.map(r => r.k); o.log = U.b64(Uint8Array.from(S.log)); return o; };
 S.restore = o => {
   S.reset(o); const fresh = S.rules;
   for (const k of KEEP) if (o[k] !== undefined) S[k] = k === 'done' || k === 'tax' || k === 'fund' ? Object.assign(S[k], o[k]) : o[k];
+  const num = (v, a, b) => U.clamp(Number(v) || 0, a, b), C = S.credit && typeof S.credit === 'object' ? S.credit : {};      // a city can come from a stranger, so every number is checked
+  S.loans = (Array.isArray(S.loans) ? S.loans : []).filter(L => L && L.p > 0 && L.e > 0).slice(0, 9).map(L => ({ k: S.bank(L.k).k, a: num(L.a, 1, 1e9), p: num(L.p, 1, 1e9), r: num(L.r, 1e-4, .1), e: num(L.e, 1, 1e9), n: num(L.n, 1, 600) | 0, y: num(L.y, 0, 9999) | 0, x: num(L.x, 0, 2) | 0, f: num(L.f, 0, 6) | 0, s: L.s ? 1 : 0 }));
+  const list = M => (Array.isArray(M) ? M : []).slice(-60).map(m => num(m, 0, 1e6) | 0); S.credit = { miss: list(C.miss), cut: list(C.cut), done: num(C.done, 0, 999) | 0 };
   if (o.goals) S.gi = o.goals.reduce((a, k) => Math.max(a, D.GOALS.findIndex(g => g.k === k) + 1), 0);
   S.rules = fresh.map((_, l) => (o.ruleK || []).reduce((a, k, i) => (o.rules || [])[l] >> i & 1 && RB[k] !== undefined ? a | 1 << RB[k] : a, 0));
   S.log = o.log ? Array.from(U.unb64(o.log)) : []; S.msgN = 0; S.feed.forEach(f => { S.msgN = Math.max(S.msgN, f.i || 0); });
